@@ -20,11 +20,12 @@ import { User, BookOpen, Settings2, Hash, DollarSign, Zap, Save, Printer, Chevro
 import { CustomerPicker } from "./CustomerPicker.jsx";
 import { saveQuoteToStorage } from "../lib/quoteStorage.js";
 import { getSettings } from "../lib/settings.js";
-import { fitOnSheet, fitFlatOnSheet, resolveSheetDims } from "../lib/imposition.js";
+import { fitOnSheet, fitFlatOnSheet, resolveSheetDims, calcSheetsPerBase } from "../lib/imposition.js";
 import { OffsetQuoteBreakdown } from "./quote/OffsetQuoteBreakdown.jsx";
 import ImpositionAdvisor from "./ImpositionAdvisor.jsx";
+import { FlatSheetLayout } from "./quote/FlatSheetLayout.jsx";
 import { DimensionInput, UnitSelect } from "./DimensionInput.jsx";
-import { presetLabel } from "../lib/units.js";
+import { presetLabel, fmtDims } from "../lib/units.js";
 import {
   PARENT_SHEETS,
   BOOK_SIZES,
@@ -205,10 +206,11 @@ function calcSheetQuote(job, rates, qty) {
   const impressionCost = impressions * rates.impressionRate;
   const lamCost        = job.laminationType && job.laminationType !== "none" ? printRun * leaves * getLamRate(job.laminationType, rates) : 0;
   const foldCost       = job.folded ? printRun * rates.foldCollateRate : 0;
+  const creaseCost     = job.creased ? printRun * (rates.creaseRate || 0) : 0;
   const trimCost       = printRun * (rates.trimRate || 0);
   const bindingCost    = job.sheetBinding && job.sheetBinding !== "none" ? printRun * getBindingRate(job.sheetBinding, rates) : 0;
 
-  const subtotal   = plateCost + paperCost + impressionCost + lamCost + foldCost + trimCost + bindingCost;
+  const subtotal   = plateCost + paperCost + impressionCost + lamCost + foldCost + creaseCost + trimCost + bindingCost;
   const margin     = subtotal * (rates.profitMargin / 100);
   const beforeVAT  = subtotal + margin;
   const vatAmt     = job.applyVAT ? beforeVAT * VAT_RATE : 0;
@@ -217,7 +219,7 @@ function calcSheetQuote(job, rates, qty) {
   return {
     sheetWork: true,
     numPlates, plateCost, paper, paperCost, impressions, impressionCost,
-    lamCost, trimCost, foldCost, bindingCost,
+    lamCost, trimCost, foldCost, creaseCost, bindingCost,
     coverPlateCost: 0, coverPaperCost: 0, coverLamCost: 0, coverPaper: null, coverImpressionCost: 0,
     subtotal, margin, beforeVAT, vatAmt, grandTotal, unitPrice: grandTotal / orderedQty,
     overs, printRun, orderedQty,
@@ -272,8 +274,10 @@ function calcQuote(job, rates, qty) {
     const lamRate         = getLamRate(laminationType, rates);
     coverLamCost          = printRun * lamRate;
   }
+  // Creasing the cover (so it folds cleanly round the spine)
+  const creaseCost = hasCover && job.creased ? printRun * (rates.creaseRate || 0) : 0;
 
-  const subtotal  = plateCost + paperCost + impressionCost + trimCost + foldCost + bindingCost
+  const subtotal  = plateCost + paperCost + impressionCost + trimCost + foldCost + creaseCost + bindingCost
                   + coverPlateCost + coverPaperCost + coverLamCost + coverImpressionCost;
   const margin    = subtotal * (rates.profitMargin / 100);
   const beforeVAT = subtotal + margin;
@@ -285,7 +289,7 @@ function calcQuote(job, rates, qty) {
     numPlates, plateCost,
     paper, paperCost,
     impressions, impressionCost,
-    trimCost, foldCost, bindingCost,
+    trimCost, foldCost, creaseCost, bindingCost,
     coverPlateCost, coverPaperCost, coverLamCost, coverPaper, coverImpressionCost,
     subtotal, margin, beforeVAT, vatAmt, grandTotal, unitPrice,
     overs, printRun, orderedQty,
@@ -346,7 +350,7 @@ export default function PrintQuoteGH({ embedded = false, csMode = false, initial
   const [job, setJob] = useState({
     clientName: "", clientPhone: "", clientEmail: "", jobTitle: "", invoiceNo: "", date: new Date().toISOString().slice(0, 10),
     workType: "book",            // "book" | "sheet" (flyers, posters, calendars…)
-    sheetProduct: "flyer", printSides: "double", leaves: 1, folded: false, sheetBinding: "none",
+    sheetProduct: "flyer", printSides: "double", leaves: 1, folded: false, creased: false, sheetBinding: "none",
     numPages: 136, colours: "1",
     bookSize: "A5", bookW: BOOK_SIZES.A5.w, bookH: BOOK_SIZES.A5.h,
     dimUnit: "in",   // unit sizes are shown/typed in; sizes are still stored + priced in inches
@@ -463,7 +467,7 @@ export default function PrintQuoteGH({ embedded = false, csMode = false, initial
     const sz = BOOK_SIZES[p.size];
     setJob(j => ({
       ...j, workType: "sheet", sheetProduct: p.value, printSides: p.sides, leaves: p.leaves,
-      folded: p.folded, sheetBinding: p.binding, hasCover: false,
+      folded: p.folded, creased: p.folded, sheetBinding: p.binding, hasCover: false,
       bookSize: p.size, bookW: sz.w, bookH: sz.h,
       colours: j.workType === "sheet" ? j.colours : "4",
     }));
@@ -724,7 +728,12 @@ export default function PrintQuoteGH({ embedded = false, csMode = false, initial
               {sheetMode ? (
                 <div className="mt-4 border-t border-[var(--t-border)] pt-4">
                   <SheetworkSheetPicker job={job} rates={rates} qty={(allQtys[0] || 1000) + (parseInt(job.overs) || 0)} unit={dimUnit}
-                    onSelect={(key) => setJ("parentSheet", key)} />
+                    onSelect={(key) => setJ("parentSheet", key)}
+                    onSelectCustom={(c) => setJob(j => ({
+                      ...j, parentSheet: "custom",
+                      customSheetW: c.w, customSheetH: c.h,
+                      customBaseSheet: c.baseSheet, customSheetsPerBase: c.sheetsPerBase,
+                    }))} />
                 </div>
               ) : (
               <div className="mt-4 border-t border-[var(--t-border)] pt-4">
@@ -845,6 +854,8 @@ export default function PrintQuoteGH({ embedded = false, csMode = false, initial
                 <div className="space-y-4">
                   <Toggle on={!!job.folded} onToggle={() => setJ("folded", !job.folded)} label="Folded"
                     sublabel={`— folding at GH₵ ${Number(rates.foldCollateRate || 0).toFixed(2)} per copy`} />
+                  <Toggle on={!!job.creased} onToggle={() => setJ("creased", !job.creased)} label="Creased"
+                    sublabel={`— creasing at GH₵ ${Number(rates.creaseRate || 0).toFixed(2)} per copy (brochures)`} />
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className={LBL}>Lamination</label>
@@ -861,7 +872,13 @@ export default function PrintQuoteGH({ embedded = false, csMode = false, initial
                   </div>
                 </div>
               ) : (<>
-              <Toggle on={job.hasCover} onToggle={() => setJ("hasCover", !job.hasCover)} label="Job has a separate cover" />
+              <Toggle on={job.hasCover} onToggle={() => setJob(j => ({ ...j, hasCover: !j.hasCover, creased: !j.hasCover }))} label="Job has a separate cover" />
+              {job.hasCover && (
+                <div className="mt-4">
+                  <Toggle on={!!job.creased} onToggle={() => setJ("creased", !job.creased)} label="Crease the cover"
+                    sublabel={`— creasing at GH₵ ${Number(rates.creaseRate || 0).toFixed(2)} per copy`} />
+                </div>
+              )}
               {job.hasCover && (
                 <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div>
@@ -1072,9 +1089,44 @@ export default function PrintQuoteGH({ embedded = false, csMode = false, initial
 // ─── SHEETWORK: compare parent sheets ─────────────────────────────────────────
 // For flat work the best sheet is simply the one with the lowest paper cost
 // for this run (plates and impressions don't depend on the sheet size).
-function SheetworkSheetPicker({ job, rates, qty, unit, onSelect }) {
+function SheetworkSheetPicker({ job, rates, qty, unit, onSelect, onSelectCustom }) {
   const leaves = Math.max(1, parseInt(job.leaves) || 1);
   const plate  = resolvePlate(job);
+
+  // ── Custom sheet size (same idea as the booklet quoter's custom sheet) ──
+  const isCustom = job.parentSheet === "custom";
+  const [customOpen, setCustomOpen] = useState(isCustom);
+  const [customW, setCustomW]       = useState(isCustom ? job.customSheetW : 25);
+  const [customH, setCustomH]       = useState(isCustom ? job.customSheetH : 38);
+  const [customBase, setCustomBase] = useState((isCustom && job.customBaseSheet) || "standard");
+  const custom = useMemo(() => {
+    const w = Number(customW), h = Number(customH);
+    if (!customOpen || !(w > 0) || !(h > 0)) return null;
+    const sheetsPerBase = calcSheetsPerBase(PARENT_SHEETS[customBase] || PARENT_SHEETS.standard, w, h);
+    const ps = resolveSheetDims({ w, h }, job.parentSheetOrientation);
+    const p  = calcFlatPaper(job.bookW, job.bookH, ps, qty, leaves, plate, sheetsPerBase);
+    return { w, h, sheetsPerBase, p, cost: p ? p.reamsNeeded * (rates.paperRate || 0) : null };
+  }, [customOpen, customW, customH, customBase, job.bookW, job.bookH, job.parentSheetOrientation, qty, leaves, plate, rates.paperRate]);
+  // A saved quote that loads with a custom sheet shows it in the panel
+  useEffect(() => {
+    if (!isCustom || job.customSheetW == null || job.customSheetH == null) return;
+    setCustomOpen(true);
+    setCustomW((cur) => (Number(cur) === Number(job.customSheetW) ? cur : job.customSheetW));
+    setCustomH((cur) => (Number(cur) === Number(job.customSheetH) ? cur : job.customSheetH));
+    setCustomBase(job.customBaseSheet || "standard");
+  }, [isCustom, job.customSheetW, job.customSheetH, job.customBaseSheet]);
+  // Editing the size while the custom sheet is selected re-prices straight away
+  function editCustom(next) {
+    const w = next.w ?? customW, h = next.h ?? customH, base = next.base ?? customBase;
+    if (next.w !== undefined) setCustomW(w);
+    if (next.h !== undefined) setCustomH(h);
+    if (next.base !== undefined) setCustomBase(base);
+    if (isCustom && Number(w) > 0 && Number(h) > 0) {
+      onSelectCustom({ w: Number(w), h: Number(h), baseSheet: base,
+        sheetsPerBase: calcSheetsPerBase(PARENT_SHEETS[base] || PARENT_SHEETS.standard, Number(w), Number(h)) });
+    }
+  }
+
   const rows = Object.entries(PARENT_SHEETS).map(([key, sheet]) => {
     const ps = resolveSheetDims(sheet, job.parentSheetOrientation);
     const p  = calcFlatPaper(job.bookW, job.bookH, ps, qty, leaves, plate, 1);
@@ -1102,9 +1154,66 @@ function SheetworkSheetPicker({ job, rates, qty, unit, onSelect }) {
           );
         })}
       </div>
-      {job.parentSheet === "custom" && (
-        <p className={HINT}>A custom sheet is selected. Pick one above to switch.</p>
-      )}
+      {/* Custom sheet size */}
+      <div className="mt-2 rounded-lg border-[1.5px] border-dashed border-[var(--t-border)] px-3 py-2.5">
+        <button type="button" onClick={() => setCustomOpen((o) => !o)} aria-expanded={customOpen}
+          className="flex w-full items-center justify-between text-xs font-medium text-[var(--t-text2)]">
+          <span>+ Try a custom sheet size</span>
+          <span className="text-[var(--t-muted)]">{customOpen ? "▲" : "▼"}</span>
+        </button>
+        {customOpen && (
+          <div className="mt-3 space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <DimensionInput className={INP} value={customW} baseUnit="in" displayUnit={unit} onChange={(v) => editCustom({ w: v })}
+                placeholder={`Width (${unit})`} aria-label={`Custom sheet width (${unit})`} />
+              <DimensionInput className={INP} value={customH} baseUnit="in" displayUnit={unit} onChange={(v) => editCustom({ h: v })}
+                placeholder={`Height (${unit})`} aria-label={`Custom sheet height (${unit})`} />
+            </div>
+            <div>
+              <label className={LBL}>Base ream sheet (custom sheet is cut from this)</label>
+              <select className={INP} value={customBase} onChange={(e) => editCustom({ base: e.target.value })}>
+                {Object.entries(PARENT_SHEETS).map(([k, v]) => <option key={k} value={k}>{offsetSheetLabel(v, unit)}</option>)}
+              </select>
+              {custom?.sheetsPerBase > 1 && (
+                <p className={HINT}>
+                  {custom.sheetsPerBase} custom sheets cut per {offsetSheetLabel(PARENT_SHEETS[customBase], unit)} ream sheet
+                  {" "}→ 1 ream = {(500 * custom.sheetsPerBase).toLocaleString()} usable sheets
+                </p>
+              )}
+            </div>
+            {custom && (
+              <button type="button" disabled={!custom.p} aria-pressed={isCustom}
+                onClick={() => onSelectCustom({ w: custom.w, h: custom.h, baseSheet: customBase, sheetsPerBase: custom.sheetsPerBase })}
+                className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left text-xs transition-colors disabled:opacity-50 ${isCustom ? "border-[#6366F1] bg-[#6366F1]/10" : "border-[var(--t-border)] hover:bg-[var(--t-bg)]"}`}>
+                <span className="min-w-0">
+                  <span className="font-semibold text-[var(--t-text1)]">Custom {fmtDims(custom.w, custom.h, "in", unit)}</span>
+                  {isCustom && <span className="ml-2 text-[10px] font-semibold text-[#6366F1]">selected</span>}
+                  <span className="block text-[var(--t-muted)]">
+                    {custom.p
+                      ? `${custom.p.across}×${custom.p.down} = ${custom.p.up} per sheet${custom.p.rotated ? " (rotated)" : ""} · ${custom.p.totalSheets.toLocaleString()} sheets · ${custom.p.reamsNeeded} reams`
+                      : "The piece doesn't fit on this sheet"}
+                  </span>
+                </span>
+                {custom.p && <span className="shrink-0 font-semibold tabular-nums text-[var(--t-text1)]">GH&#8373; {custom.cost.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {/* How the pieces sit on the chosen (or cheapest) parent sheet */}
+      {(() => {
+        let shown = rows.find(r => r.key === job.parentSheet && r.p) || (best.key ? best : null);
+        let name  = shown ? offsetSheetLabel(shown.sheet, unit) : "";
+        if (job.parentSheet === "custom") {
+          const ps = resolveSheet(job);
+          const p  = calcFlatPaper(job.bookW, job.bookH, ps, qty, leaves, plate, Math.max(1, job.customSheetsPerBase || 1));
+          shown = p ? { sheet: ps, p } : null;
+          name  = ps ? `Custom sheet ${fmtDims(ps.w, ps.h, "in", unit)}` : "";
+        }
+        if (!shown?.p) return null;
+        const area = plate || resolveSheetDims(shown.sheet, job.parentSheet === "custom" ? "portrait" : job.parentSheetOrientation);
+        return <FlatSheetLayout area={area} p={shown.p} unit={unit} sheetName={name} />;
+      })()}
     </div>
   );
 }

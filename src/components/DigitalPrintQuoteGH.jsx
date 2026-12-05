@@ -14,6 +14,7 @@ import {
   DIGITAL_SIZES, digitalSizeLabel,
   UNIT_JOB_LABELS, isUnitJob, mergeDigitalRates,
   PRINT_SIDES, hasPrintSides, printSidesLabel, unitItemCost,
+  COLOUR_MODES, isBW, canCrease,
 } from "../lib/digitalPrintSpecs.js";
 import { UNIT_KEYS, convertLength, fmtDims } from "../lib/units.js";
 import { computeDigitalQuote } from "../lib/digitalQuoteCalc.js";
@@ -83,11 +84,13 @@ export function buildDigitalSpecSummary(snap) {
     j.stock,
     j.duplex ? 'Double-sided' : 'Single-sided',
   ];
+  if (isBW(j.colour)) parts.push('Black & white');
   if (j.jobType === 'book') {
     parts.push(`${j.pages}pp`);
     parts.push(j.bindType);
-    if (j.coverStock) parts.push(`Cover ${j.coverStock}${j.covDuplex ? ' (in + out)' : ''}`);
+    if (j.coverStock) parts.push(`Cover ${j.coverStock}${j.covDuplex ? ' (in + out)' : ''}${isBW(j.covColour) ? ', black & white' : ''}`);
   }
+  if (j.crease && canCrease(j.jobType)) parts.push(j.jobType === 'book' ? 'Creased cover' : 'Creased');
   if (j.lamination && j.lamination !== LAMINATION_NONE) {
     parts.push(`${j.lamination} lamination${j.jobType === 'book' ? ' (cover)' : ''}`);
   }
@@ -120,6 +123,11 @@ export default function DigitalPrintQuoteGH({ initialQuote = null, onBack = null
   const [stock,      setStock]      = useState(initJob.stock     || '130gsm Gloss');
   const [duplex,     setDuplex]     = useState(initJob.duplex    ?? JOB_PRESETS[initJob.jobType || 'flyer'].duplex);
   const [extra,      setExtra]      = useState(initJob.extra     || 0);
+  // Full colour or black & white (inside pages for books); older quotes: colour
+  const [colour,     setColour]     = useState(initJob.colour    || 'colour');
+  const [covColour,  setCovColour]  = useState(initJob.covColour || 'colour');
+  // Creasing (book covers, brochures): on for new quotes, as saved for old ones
+  const [crease,     setCrease]     = useState(initialQuote ? !!initJob.crease : true);
 
   // Book extras
   const [pages,      setPages]      = useState(initJob.pages      || 24);
@@ -175,11 +183,11 @@ export default function DigitalPrintQuoteGH({ initialQuote = null, onBack = null
   const calc = useMemo(() => computeDigitalQuote({
     jobType, sizeKey, customW, customH, qty, stock, duplex, extra,
     pages, bindType, spine, coverStock, covDuplex, lamination,
-    lfWidth, lfHeight, lfUnit, lfMat, unitItem, printSides,
+    lfWidth, lfHeight, lfUnit, lfMat, unitItem, printSides, colour, covColour, crease,
     unitCost: initJob.unitItem === unitItem && (initJob.printSides || 'front') === printSides ? initJob.unitCost : undefined,
   }, rates, pickedSheet), [jobType, sizeKey, customW, customH, qty, stock, duplex, extra,
     pages, bindType, spine, coverStock, covDuplex, lamination, lfWidth, lfHeight, lfUnit, lfMat, unitItem, printSides,
-    initJob.unitItem, initJob.unitCost, initJob.printSides, rates, pickedSheet]);
+    colour, covColour, crease, initJob.unitItem, initJob.unitCost, initJob.printSides, rates, pickedSheet]);
   const {
     isUnit, unitItems: unitList, unitQuote,
     isLF, isBook, isFold, pickedResult, lfMaterials, activeMat, lfQuote, totalCost, sellPrice,
@@ -198,8 +206,15 @@ export default function DigitalPrintQuoteGH({ initialQuote = null, onBack = null
       ? { unitItem: unitQuote.item, unitCost: unitQuote.unitCost, ...(hasPrintSides(jobType) ? { printSides } : {}) }
       : {};
 
+    // Colour and creasing only mean something for sheet-printed jobs
+    const printFields = (isLF || isUnit) ? {} : {
+      colour,
+      ...(isBook ? { covColour } : {}),
+      ...(canCrease(jobType) ? { crease } : {}),
+    };
+
     const description = buildDigitalSpecSummary({
-      job: { jobType, sizeKey, customW, customH, qty, stock, duplex, pages, bindType, spine, coverStock, covDuplex, lamination: (isLF || isUnit) ? LAMINATION_NONE : lamination, extra, lfWidth, lfHeight, lfUnit, lfMat: activeMat, dimUnit, ...unitFields },
+      job: { jobType, sizeKey, customW, customH, qty, stock, duplex, pages, bindType, spine, coverStock, covDuplex, lamination: (isLF || isUnit) ? LAMINATION_NONE : lamination, extra, lfWidth, lfHeight, lfUnit, lfMat: activeMat, dimUnit, ...unitFields, ...printFields },
       result: { sheetName: pickedResult?.name },
     });
 
@@ -208,7 +223,7 @@ export default function DigitalPrintQuoteGH({ initialQuote = null, onBack = null
       date:       new Date().toISOString().slice(0, 10),
       clientName, clientPhone, clientEmail, jobTitle,
       quoteType:  'digital',
-      job: { jobType, sizeKey, customW, customH, qty, stock, duplex, pages, bindType, spine, coverStock, covDuplex, lamination: (isLF || isUnit) ? LAMINATION_NONE : lamination, extra, lfWidth, lfHeight, lfUnit, lfMat: activeMat, dimUnit, ...unitFields },
+      job: { jobType, sizeKey, customW, customH, qty, stock, duplex, pages, bindType, spine, coverStock, covDuplex, lamination: (isLF || isUnit) ? LAMINATION_NONE : lamination, extra, lfWidth, lfHeight, lfUnit, lfMat: activeMat, dimUnit, ...unitFields, ...printFields },
       result: {
         qty,
         totalCost: cost,
@@ -238,6 +253,13 @@ export default function DigitalPrintQuoteGH({ initialQuote = null, onBack = null
     th:     "py-2 px-3 text-right text-xs font-semibold text-[var(--t-muted)] border-b border-[var(--t-border)]",
     td:     "py-2 px-3 text-right text-sm text-[var(--t-text1)] border-b border-[var(--t-border)] tabular-nums whitespace-nowrap",
   };
+
+  const colourButtons = (value, onChange) => COLOUR_MODES.map((m) => (
+    <button key={m.value} type="button" aria-pressed={value === m.value} onClick={() => onChange(m.value)}
+      className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium border transition-colors ${value === m.value ? 'bg-[#6366F1] text-white border-[#6366F1]' : 'bg-[var(--t-bg)] text-[var(--t-text2)] border-[var(--t-border)] hover:border-[var(--t-text2)]'}`}>
+      {m.label}
+    </button>
+  ));
 
   const sided = (d) => (
     <button type="button" onClick={() => setDuplex(d)}
@@ -396,6 +418,17 @@ export default function DigitalPrintQuoteGH({ initialQuote = null, onBack = null
                 <label className={cls.label}>{isBook ? 'Inside pages printing' : 'Printing'}</label>
                 <div className="flex gap-2">{sided(false)}{sided(true)}</div>
               </div>
+              <div className="sm:col-span-2">
+                <label className={cls.label}>{isBook ? 'Inside pages colour' : 'Colour'}</label>
+                <div className="flex gap-2">{colourButtons(colour, setColour)}</div>
+              </div>
+              {canCrease(jobType) && (
+                <label className="sm:col-span-2 flex items-center gap-2 text-sm text-[var(--t-text1)] cursor-pointer">
+                  <input type="checkbox" checked={crease} onChange={(e) => setCrease(e.target.checked)} className="h-4 w-4 accent-[#6366F1]" />
+                  {isBook ? 'Crease the cover' : 'Crease before folding'}
+                  <span className="text-xs text-[var(--t-muted)]">(GH₵ {Number(rates.crease || 0).toFixed(2)} per copy)</span>
+                </label>
+              )}
               <div>
                 <label className={cls.label}>{isBook ? 'Cover lamination' : 'Lamination'}</label>
                 <select className={cls.select} value={lamination} onChange={(e) => setLamination(e.target.value)}>
@@ -465,6 +498,10 @@ export default function DigitalPrintQuoteGH({ initialQuote = null, onBack = null
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="sm:col-span-2">
+              <label className={cls.label}>Cover colour</label>
+              <div className="flex gap-2">{colourButtons(covColour, setCovColour)}</div>
             </div>
           </div>
         )}

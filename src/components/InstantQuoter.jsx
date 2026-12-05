@@ -13,6 +13,7 @@ import {
   DIGITAL_SIZES, digitalSizeLabel,
   isUnitJob, unitItems, unitThumbKey, mergeDigitalRates,
   PRINT_SIDES, hasPrintSides, printSidesLabel, unitItemCost,
+  COLOUR_MODES, isBW, colourLabel, sheetPrintCost, canCrease,
 } from "../lib/digitalPrintSpecs.js";
 import { UNIT_TO_M, UNIT_KEYS, convertLength, fmtDims } from "../lib/units.js";
 import { DimensionInput, UnitSelect } from "./DimensionInput.jsx";
@@ -64,7 +65,7 @@ function fitOnSheet(W, H, w, h, g) {
   return rotated.up > normal.up ? rotated : normal;
 }
 
-function cheapestSheet(w, h, pieces, duplex, stock, rates) {
+function cheapestSheet(w, h, pieces, duplex, stock, rates, colour = 'colour') {
   let best = null;
   for (const name of DIGITAL_SHEET_NAMES) {
     const S = rates.sheets[name];
@@ -74,7 +75,7 @@ function cheapestSheet(w, h, pieces, duplex, stock, rates) {
     const base      = Math.ceil(pieces / f.up);
     // Cap wasteFixed at base so small-run jobs aren't inflated (e.g. 1 cover → 7 sheets)
     const sheets    = base + Math.ceil(base * rates.wastePct / 100) + Math.min(rates.wasteFixed, base);
-    const printCost = duplex ? S.p2 : S.p1;
+    const printCost = sheetPrintCost(S, duplex, colour);
     const paperCost = (rates.stocks[stock] || {})[name] || 0;
     const cost = sheets * (printCost + paperCost);
     if (!best || cost < best.cost) best = { name, f, sheets, cost };
@@ -83,7 +84,7 @@ function cheapestSheet(w, h, pieces, duplex, stock, rates) {
 }
 
 // ── Build a WhatsApp-ready order summary from a result snapshot ───────────────
-export function buildInstantQuoteSummary({ jobType, jobLabel, size, qty, paper, duplex, pages, bindType, coverStock, covDuplex, lamination, area, areaUnit, mat, unitItem, printSides, total, perUnit }) {
+export function buildInstantQuoteSummary({ jobType, jobLabel, size, qty, paper, duplex, colour, covColour, pages, bindType, coverStock, covDuplex, lamination, area, areaUnit, mat, unitItem, printSides, total, perUnit }) {
   const GHSfmt = (n) => "GH₵ " + Number(n).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   if (unitItem) {
     return [
@@ -110,11 +111,11 @@ export function buildInstantQuoteSummary({ jobType, jobLabel, size, qty, paper, 
   ];
   if (!isLarge) {
     lines.push(`Paper: ${paper}`);
-    lines.push(`Printing: ${duplex ? "Double-sided" : "Single-sided"}`);
+    lines.push(`Printing: ${duplex ? "Double-sided" : "Single-sided"}, ${colourLabel(colour).toLowerCase()}`);
   }
   if (pages) lines.push(`Pages: ${pages}`);
   if (bindType) lines.push(`Binding: ${bindType}`);
-  if (coverStock) lines.push(`Cover: ${coverStock}, ${covDuplex ? "printed inside and outside" : "printed outside only"}`);
+  if (coverStock) lines.push(`Cover: ${coverStock}, ${covDuplex ? "printed inside and outside" : "printed outside only"}${isBW(covColour) ? ", black & white" : ""}`);
   if (lamination && lamination !== LAMINATION_NONE) {
     lines.push(`Lamination: ${lamination}${jobType === "book" ? " (cover)" : ""}`);
   }
@@ -166,6 +167,7 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
   const [qty,     setQty]        = useState(500);
   const [stock,   setStock]      = useState('130gsm Gloss');
   const [duplex,  setDuplex]     = useState(false);
+  const [colour,  setColour]     = useState('colour');      // 'colour' | 'bw'
 
   // Book extras
   const [pages,    setPages]    = useState(24);
@@ -173,6 +175,7 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
   const [spine,    setSpine]    = useState(3);
   const [coverStock, setCoverStock] = useState('250gsm Card');
   const [covDuplex,  setCovDuplex]  = useState(false);
+  const [covColour,  setCovColour]  = useState('colour');
 
   // Lamination (not offered for banners / stickers)
   const [lamination, setLamination] = useState(LAMINATION_NONE);
@@ -273,13 +276,13 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
 
     const [w, h] = dims;
     if (!w || !h) return null;
-    const best = cheapestSheet(w, h, qty * leavesPerCopy, duplex, stock, rates);
+    const best = cheapestSheet(w, h, qty * leavesPerCopy, duplex, stock, rates, colour);
     if (!best) return null;
 
     let cost = best.cost;
     if (isBook) {
       const spineW = bindType === 'Perfect bound' ? (spine || 0) : 0;
-      const covBest = cheapestSheet(2 * w + spineW, h, qty, covDuplex, coverStock, rates);
+      const covBest = cheapestSheet(2 * w + spineW, h, qty, covDuplex, coverStock, rates, covColour);
       if (covBest) {
         cost += covBest.cost;
         // Booklets: only the cover is laminated, outside face
@@ -291,6 +294,8 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
       cost += laminationCost(lamination, best.name, best.sheets, duplex ? 2 : 1, rates);
     }
     if (isFold) cost += rates.fold * qty;
+    // Booklet covers and brochures are always creased
+    if (canCrease(jobType)) cost += (rates.crease || 0) * qty;
 
     const sell = cost * (1 + rates.markup / 100);
     if (!sell) return null;
@@ -301,7 +306,7 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
       sheet:   best.name,
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isUnit, activeItem, unitMarkup, printSides, isLF, jobType, dims, qty, leavesPerCopy, duplex, stock, isBook, isFold, bindType, spine, coverStock, covDuplex, lamination, activeMat, lfWidth, lfHeight, lfUnit, rates]);
+  }, [isUnit, activeItem, unitMarkup, printSides, isLF, jobType, dims, qty, leavesPerCopy, duplex, stock, colour, covColour, isBook, isFold, bindType, spine, coverStock, covDuplex, lamination, activeMat, lfWidth, lfHeight, lfUnit, rates]);
 
   // Notify parent whenever the result or key config changes
   useEffect(() => {
@@ -318,6 +323,8 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
       jobType, jobLabel, size, qty,
       paper:    isLF ? activeMat : stock,
       duplex:   isLF ? false : duplex,
+      colour:   isLF ? null : colour,
+      covColour: isBook ? covColour : null,
       pages:    isBook ? normPages : null,
       bindType: isBook ? bindType : null,
       coverStock: isBook ? coverStock : null,
@@ -370,6 +377,7 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
     ? (jobType === 'banner' ? 'Hemming & eyelets included' : 'Cutting included')
     : [
         duplex ? 'Double-sided' : 'Single-sided',
+        colourLabel(colour),
         lamination !== LAMINATION_NONE ? `${lamination} lamination` : 'No lamination',
         isBook ? bindType : null,
       ].filter(Boolean).join(' · ');
@@ -641,6 +649,11 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
                   options={[[false, 'Single-sided'], [true, 'Double-sided']]} />
               </div>
               <div>
+                <label className={lbl}>{isBook ? 'Inside pages colour' : 'Colour'}</label>
+                <ChoiceRow value={colour} onChange={setColour} accent={accent}
+                  options={COLOUR_MODES.map((m) => [m.value, m.label])} />
+              </div>
+              <div>
                 <label className={lbl}>{isBook ? 'Cover lamination' : 'Lamination'}</label>
                 <select className={inp} value={lamination} onChange={(e) => setLamination(e.target.value)}>
                   {laminationOptions(rates).map((l) => <option key={l}>{l}</option>)}
@@ -652,6 +665,11 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
                     <label className={lbl}>Cover printing</label>
                     <ChoiceRow value={covDuplex} onChange={setCovDuplex} accent={accent}
                       options={[[false, 'Single-sided (outside)'], [true, 'Double-sided (in + out)']]} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={lbl}>Cover colour</label>
+                    <ChoiceRow value={covColour} onChange={setCovColour} accent={accent}
+                      options={COLOUR_MODES.map((m) => [m.value, m.label])} />
                   </div>
                   <div>
                     <label className={lbl}>Binding type</label>
@@ -666,11 +684,12 @@ export function InstantQuoter({ accentHex = "#C0392B", onResult, whatsappNumber 
                         onChange={(e) => setSpine(parseFloat(e.target.value) || 0)} />
                     </div>
                   )}
+                  <p className="sm:col-span-2 text-xs text-[var(--t-muted)]">Cover creasing is included in the price.</p>
                 </>
               )}
               {isFold && (
                 <p className="sm:col-span-2 text-xs text-[var(--t-muted)]">
-                  Folding ({jobType === 'trifold' ? 'tri-fold' : 'bi-fold'}) is included in the price.
+                  Creasing and folding ({jobType === 'trifold' ? 'tri-fold' : 'bi-fold'}) are included in the price.
                 </p>
               )}
             </div>

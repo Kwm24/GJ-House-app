@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "backup:excel": "node scripts/excel-backup.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.2",
+    "exceljs": "^4.4.0",
     "html2pdf.js": "^0.14.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.48.0",

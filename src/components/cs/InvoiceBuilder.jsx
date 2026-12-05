@@ -106,6 +106,7 @@ function buildPrintHtml(state, company) {
            ${company.momoNumber ? `<div>
              <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#888;margin-bottom:3px">Mobile Money (MoMo)</div>
              <div style="font-weight:600">${company.momoNumber}</div>
+             ${company.accountName ? `<div style="font-size:11px;color:#555;margin-top:1px">${company.accountName}</div>` : ""}
            </div>` : ""}
            ${company.bankName || company.accountNumber ? `<div>
              <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#888;margin-bottom:3px">Bank Transfer</div>
@@ -315,6 +316,30 @@ function rehydrateQuoteLines(lines, invoiceSnap) {
 
 const quoteOptionLabel = (q) => `${q.ref} · ${q.jobTitle || "Untitled"}`;
 
+// Print specs for a line built from a saved quote (what Production's
+// "Print Item Specifications" shows for it).
+function quotePrintSpecs(snap, type) {
+  if (type === "offset") {
+    return { size: offsetSizeLabel(snap.job || {}), description: buildSpecSummary(snap), quoteRef: snap.ref };
+  }
+  const summary = snap.result?.description || buildDigitalSpecSummary(snap);
+  return { size: digitalSizeLabel(snap.job || {}), description: summary, quoteRef: snap.ref };
+}
+
+// Lines from a Digital or Offset quote are always print items, even ones from
+// older invoices saved before quote lines carried their specs.
+function printFieldsForSave(li) {
+  if (!li.quoteType && !li.quoteRef) {
+    return {
+      ...(li.itemType   ? { itemType:   li.itemType   } : {}),
+      ...(li.printSpecs ? { printSpecs: li.printSpecs } : {}),
+    };
+  }
+  const printSpecs = li.printSpecs
+    || (li.quoteSnapshot ? quotePrintSpecs(li.quoteSnapshot, li.quoteType) : null);
+  return { itemType: "print", ...(printSpecs ? { printSpecs } : {}) };
+}
+
 // Build an invoice line from a saved quote. For offset quotes `qtyNum` picks
 // which priced quantity to use; digital quotes have a single quantity.
 function quoteToLine(snap, type, qtyNum) {
@@ -333,29 +358,29 @@ function quoteToLine(snap, type, qtyNum) {
     const quoteQty = qtyNum ?? offsetQuoteQtys(snap)[0];
     const price    = offsetPriceFor(snap, quoteQty);
     if (!price) return null;
-    const summary = buildSpecSummary(snap);
+    const printSpecs = quotePrintSpecs(snap, "offset");
     return {
       ...common,
       name:        snap.jobTitle || "Book printing",
-      description: `${summary} · Quote ${snap.ref}`,
+      description: `${printSpecs.description} · Quote ${snap.ref}`,
       quoteQty,    // the quote's results key (may differ from the ordered qty shown)
       qty:         price.qty,
       unitPrice:   price.unitPrice,
-      printSpecs:  { size: offsetSizeLabel(snap.job || {}), description: summary, quoteRef: snap.ref },
+      printSpecs,
     };
   }
 
-  const res       = snap.result ?? {};
-  const summary   = res.description || buildDigitalSpecSummary(snap);
-  const qty       = Number(res.qty) || 1;
-  const sellPrice = Number(res.sellPrice) || 0;
+  const res        = snap.result ?? {};
+  const printSpecs = quotePrintSpecs(snap, "digital");
+  const qty        = Number(res.qty) || 1;
+  const sellPrice  = Number(res.sellPrice) || 0;
   return {
     ...common,
     name:        snap.jobTitle || "Digital print",
-    description: `${summary} · Quote ${snap.ref}`,
+    description: `${printSpecs.description} · Quote ${snap.ref}`,
     qty,
     unitPrice:   qty > 0 ? round2(sellPrice / qty) : sellPrice,
-    printSpecs:  { size: digitalSizeLabel(snap.job || {}), description: summary, quoteRef: snap.ref },
+    printSpecs,
   };
 }
 
@@ -533,8 +558,7 @@ export default function InvoiceBuilder({
           unitPrice:   Number(li.unitPrice),
           total:       round2(Number(li.qty) * Number(li.unitPrice)),
           ...(li.category   ? { category:   li.category   } : {}),
-          ...(li.itemType   ? { itemType:   li.itemType   } : {}),
-          ...(li.printSpecs ? { printSpecs: li.printSpecs } : {}),
+          ...printFieldsForSave(li),
           // Reference only — the snapshot itself goes in quote_snapshot below
           ...(li.quoteSnapshot ? {
             quoteRef:  li.quoteRef,

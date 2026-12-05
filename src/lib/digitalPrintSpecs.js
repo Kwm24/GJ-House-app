@@ -43,10 +43,12 @@ export const DIGITAL_STOCK_NAMES = [
 ];
 
 export const DEFAULT_DIGITAL_RATES = {
+  // Print (click) cost per parent sheet: p1/p2 = full colour single/double-
+  // sided, bw1/bw2 = black & white single/double-sided.
   sheets: {
-    'A3 Extra': { w: 320, h: 450, p1: 3.5, p2: 6.0 },
-    'A3':       { w: 297, h: 420, p1: 3.0, p2: 5.0 },
-    'A4':       { w: 210, h: 297, p1: 1.0, p2: 1.6 },
+    'A3 Extra': { w: 320, h: 450, p1: 3.5, p2: 6.0, bw1: 1.2, bw2: 2.0 },
+    'A3':       { w: 297, h: 420, p1: 3.0, p2: 5.0, bw1: 1.0, bw2: 1.8 },
+    'A4':       { w: 210, h: 297, p1: 1.0, p2: 1.6, bw1: 0.4, bw2: 0.7 },
   },
   stocks: {
     '80gsm Bond':   { 'A3 Extra': 0.90, 'A3': 0.80, 'A4': 0.40 },
@@ -119,6 +121,7 @@ export const DEFAULT_DIGITAL_RATES = {
   markup:     40,   // selling price markup %
   setup:      0,    // fixed setup fee GHS
   fold:       0.30, // folding per copy GHS
+  crease:     0.30, // creasing per copy GHS (book covers, brochures)
   bannerFin:  5,    // banner hem & eyelets per piece GHS
   stickerCut: 2,    // sticker cutting per piece GHS
   lfMin:      10,   // minimum charge per banner/sticker GHS
@@ -126,6 +129,30 @@ export const DEFAULT_DIGITAL_RATES = {
   areaUnit:   'sqft', // 'sqft' | 'sqm'
   unitMarkup: 40,   // markup % on per-piece products (roll-ups, T-shirts, souvenirs)
 };
+
+// ── Colour or black & white ────────────────────────────────────────────────────
+// Stored on saved jobs as `colour` (inside pages / the job) and `covColour`
+// (book covers). Quotes saved before this existed are full colour.
+export const COLOUR_MODES = [
+  { value: 'colour', label: 'Full colour' },
+  { value: 'bw',     label: 'Black & white' },
+];
+export const isBW = (v) => v === 'bw';
+export const colourLabel = (v) => (isBW(v) ? 'Black & white' : 'Full colour');
+
+// Print cost of one parent sheet. Black & white falls back to the colour price
+// if no B&W price has been set for that sheet.
+export function sheetPrintCost(S, duplex, colour = 'colour') {
+  if (!S) return 0;
+  if (isBW(colour)) {
+    const bw = duplex ? S.bw2 : S.bw1;
+    if (bw != null && bw !== '') return Number(bw) || 0;
+  }
+  return Number(duplex ? S.p2 : S.p1) || 0;
+}
+
+// Jobs that can be creased: booklet covers and folded brochures.
+export const canCrease = (jobType) => jobType === 'book' || jobType === 'brochure' || jobType === 'trifold';
 
 // ── Per-piece products ─────────────────────────────────────────────────────────
 // Priced as unit cost × quantity (no sheets / area). Keys are stored in saved

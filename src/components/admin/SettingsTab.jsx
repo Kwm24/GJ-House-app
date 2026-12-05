@@ -1,10 +1,60 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { getSettings, updateSettings, uploadCompanyLogo, uploadQuoterThumbnail } from "../../lib/settings.js";
+import { getSettings, updateSettings, uploadCompanyLogo, uploadQuoterThumbnail, uploadFavicon, uploadLoadingLogo, applyFavicon } from "../../lib/settings.js";
 import { DEFAULT_RATES, RATE_GROUPS } from "../../lib/printSpecs.js";
 import { DigitalRatesEditor } from "../DigitalRatesEditor.jsx";
 import { LoginBackgroundSettings } from "./LoginBackgroundSettings.jsx";
 import { applyAccentHex } from "../AccentColorInjector.jsx";
 import { UNIT_JOB_TYPES, UNIT_JOB_LABELS, unitItems, unitThumbKey, mergeDigitalRates } from "../../lib/digitalPrintSpecs.js";
+
+// One branding image (favicon, loading-screen logo): preview, upload/replace, remove.
+function BrandImageField({ label, hint, url, accept, previewClass, onUpload, onRemove, fallbackNote }) {
+  const inputRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  async function run(action, okMsg) {
+    setBusy(true);
+    setMsg("");
+    try {
+      await action();
+      setMsg(okMsg);
+    } catch (err) {
+      setMsg(err.message ?? "Something went wrong.");
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  }
+
+  return (
+    <div>
+      <label className="block text-xs font-medium text-gray-600 mb-1">{label}</label>
+      <p className="text-xs text-gray-400 mb-2">{hint}</p>
+      <div className="flex items-center gap-4 flex-wrap">
+        {url ? (
+          <img src={url} alt={label} className={`object-contain rounded border border-gray-200 bg-white p-1 ${previewClass}`} />
+        ) : (
+          <span className="text-xs text-gray-400 italic">{fallbackNote}</span>
+        )}
+        <label className={`cursor-pointer rounded-lg border-2 border-dashed border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:border-brand-red hover:text-brand-red transition-colors ${busy ? "opacity-60 pointer-events-none" : ""}`}>
+          {busy ? "Working…" : url ? "Replace" : "Upload"}
+          <input ref={inputRef} type="file" accept={accept} className="hidden" disabled={busy}
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) run(() => onUpload(f), "Uploaded."); }} />
+        </label>
+        {url && (
+          <button type="button" disabled={busy}
+            onClick={() => { if (window.confirm(`Remove the ${label.toLowerCase()}?`)) run(onRemove, "Removed."); }}
+            className="rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-60 transition-colors">
+            Remove
+          </button>
+        )}
+      </div>
+      {msg && (
+        <p className={`mt-2 text-xs ${msg === "Uploaded." || msg === "Removed." ? "text-green-700" : "text-red-600"}`}>{msg}</p>
+      )}
+    </div>
+  );
+}
 
 const inputClass =
   "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-red/40 focus:border-brand-red";
@@ -43,6 +93,8 @@ export function SettingsTab() {
   const [accentColor, setAccentColor] = useState("#C0392B");
   const [savingBranding, setSavingBranding] = useState(false);
   const [brandingMsg, setBrandingMsg] = useState("");
+  const [faviconUrl, setFaviconUrl] = useState("");
+  const [loadingLogoUrl, setLoadingLogoUrl] = useState("");
 
   const [quoterThumbnails, setQuoterThumbnails] = useState({});
   const [uploadingThumb, setUploadingThumb] = useState({});
@@ -70,6 +122,8 @@ export function SettingsTab() {
         setAccountName(data.account_name || "");
         setRates({ ...DEFAULT_RATES, ...(data.quote_rates || {}) });
         setAccentColor(data.accent_color || "#C0392B");
+        setFaviconUrl(data.favicon_url || "");
+        setLoadingLogoUrl(data.loading_logo_url || "");
         setQuoterThumbnails(data.instant_quoter_thumbnails || {});
         setDigitalRates(mergeDigitalRates(data.digital_quote_rates));
       }
@@ -441,7 +495,7 @@ export function SettingsTab() {
       <div className="rounded-xl bg-brand-cream p-5 sm:p-8">
         <h2 className="text-lg sm:text-xl font-semibold text-brand-dark">Branding</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Accent colour used throughout the interface and on printed documents.
+          Accent colour, loading screen logo and browser-tab favicon.
           Changes apply immediately without a page refresh.
         </p>
 
@@ -511,6 +565,45 @@ export function SettingsTab() {
           >
             {savingBranding ? "Saving…" : "Save branding"}
           </button>
+        </div>
+
+        <div className="mt-8 pt-6 border-t border-gray-200 grid gap-6 sm:grid-cols-2">
+          <BrandImageField
+            label="Loading screen logo"
+            hint="Shown while the app loads. PNG or SVG with a transparent background works best on the dark screen."
+            url={loadingLogoUrl}
+            accept="image/png,image/svg+xml,image/webp,image/jpeg"
+            previewClass="h-14 w-auto max-w-[160px]"
+            fallbackNote={companyLogoUrl ? "Not set: the company logo is used." : "Not set: a spinner only."}
+            onUpload={async (file) => {
+              try {
+                setLoadingLogoUrl(await uploadLoadingLogo(file));
+              } catch (err) {
+                if (String(err.message || "").includes("loading_logo_url")) {
+                  throw new Error("Run supabase/045_loading_logo.sql in the Supabase SQL editor first.");
+                }
+                throw err;
+              }
+            }}
+            onRemove={async () => {
+              await updateSettings({ loading_logo_url: null });
+              setLoadingLogoUrl("");
+            }}
+          />
+          <BrandImageField
+            label="Favicon"
+            hint="The small icon in the browser tab. A square PNG (at least 64×64), ICO or SVG."
+            url={faviconUrl}
+            accept="image/png,image/x-icon,image/vnd.microsoft.icon,image/svg+xml,image/webp"
+            previewClass="h-14 w-14"
+            fallbackNote="Not set: the built-in printer icon is used."
+            onUpload={async (file) => setFaviconUrl(await uploadFavicon(file))}
+            onRemove={async () => {
+              await updateSettings({ favicon_url: null });
+              setFaviconUrl("");
+              applyFavicon(null);
+            }}
+          />
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthProvider.jsx";
 import { NotificationBell } from "./NotificationBell.jsx";
 import { ThemeToggle } from "./ThemeToggle.jsx";
+import { OfflineStatus } from "./offline/OfflineStatus.jsx";
 import { getSettings, applyFavicon } from "../lib/settings.js";
 import { getLoginRouteForRole } from "../lib/routes.js";
 
@@ -73,6 +74,7 @@ export function LobbyHeader({ title, subtitle, onNavigateToJob }) {
               </Link>
             )}
 
+            <OfflineStatus onSignInAgain={handleSignOut} />
             <ThemeToggle />
             <NotificationBell onJobClick={onNavigateToJob} />
 

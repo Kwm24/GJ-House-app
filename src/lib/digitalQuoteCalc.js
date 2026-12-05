@@ -4,7 +4,7 @@
  * Accounts cost breakdown (which re-runs it on a saved quote's job + rates so
  * it shows exactly what the quoter showed).
  */
-import { DIGITAL_SHEET_NAMES, DIGITAL_SIZES, LAMINATION_NONE, laminationCost, isUnitJob, unitItems, hasPrintSides, printSidesLabel, unitItemCost } from "./digitalPrintSpecs.js";
+import { DIGITAL_SHEET_NAMES, DIGITAL_SIZES, LAMINATION_NONE, laminationCost, isUnitJob, unitItems, hasPrintSides, printSidesLabel, unitItemCost, sheetPrintCost, isBW, canCrease } from "./digitalPrintSpecs.js";
 import { UNIT_TO_M } from "./units.js";
 import { formatGHS as GHS } from "./currency.js";
 
@@ -19,7 +19,7 @@ function fitOnSheet(W, H, w, h, g) {
   return rotated.up > normal.up ? rotated : normal;
 }
 
-export function calcComparison(w, h, pieces, duplex, stock, rates) {
+export function calcComparison(w, h, pieces, duplex, stock, rates, colour = 'colour') {
   const results = {};
   for (const name of DIGITAL_SHEET_NAMES) {
     const S = rates.sheets[name];
@@ -29,7 +29,7 @@ export function calcComparison(w, h, pieces, duplex, stock, rates) {
     const base      = Math.ceil(pieces / f.up);
     // Cap wasteFixed at base so small-run jobs aren't inflated (e.g. 1 cover → 7 sheets)
     const sheets    = base + Math.ceil(base * rates.wastePct / 100) + Math.min(rates.wasteFixed, base);
-    const printCost = duplex ? S.p2 : S.p1;
+    const printCost = sheetPrintCost(S, duplex, colour);
     const paperCost = (rates.stocks[stock] || {})[name] || 0;
     const perSheet  = printCost + paperCost;
     results[name] = { name, f, up: f.up, sheets, perSheet, cost: sheets * perSheet };
@@ -52,6 +52,8 @@ export function computeDigitalQuote(job, rates, pickedSheet = null) {
     pages, bindType, spine, coverStock, covDuplex,
     lamination = LAMINATION_NONE, lfWidth, lfHeight, lfUnit, lfMat,
     unitItem, unitCost: savedUnitCost, printSides = 'front',
+    // Older saved quotes have neither: full colour, no creasing
+    colour = 'colour', covColour = 'colour', crease = false,
   } = job;
 
   const isUnit = isUnitJob(jobType);
@@ -65,13 +67,13 @@ export function computeDigitalQuote(job, rates, pickedSheet = null) {
   if (isBook) normPages = bindType === 'Saddle stitch' ? Math.ceil(pages / 4) * 4 : Math.ceil(pages / 2) * 2;
   const leavesPerCopy = duplex ? Math.ceil(normPages / 2) : normPages;
 
-  const comparison   = (isLF || isUnit) ? {} : calcComparison(dims[0], dims[1], qty * leavesPerCopy, duplex, stock, rates);
+  const comparison   = (isLF || isUnit) ? {} : calcComparison(dims[0], dims[1], qty * leavesPerCopy, duplex, stock, rates, colour);
   const bestSheet    = cheapest(comparison);
   const pickedRaw    = pickedSheet ? comparison[pickedSheet] : null;
   const pickedResult = pickedRaw && pickedRaw.up > 0 ? pickedRaw : bestSheet;
 
   const spineW          = bindType === 'Perfect bound' ? (spine || 0) : 0;
-  const coverComparison = isBook ? calcComparison(2 * dims[0] + spineW, dims[1], qty, covDuplex, coverStock, rates) : {};
+  const coverComparison = isBook ? calcComparison(2 * dims[0] + spineW, dims[1], qty, covDuplex, coverStock, rates, covColour) : {};
   const bestCover       = cheapest(coverComparison);
 
   const lfMaterials = Object.keys(rates.lf?.[jobType] || {});
@@ -119,8 +121,10 @@ export function computeDigitalQuote(job, rates, pickedSheet = null) {
 
   const quoteRows = [];
   if (!isLF && !isUnit && pickedResult) {
-    quoteRows.push({ label: isBook ? `Inside pages (${normPages} pp, ${duplex ? 'double' : 'single'}-sided, ${pickedResult.name})` : `Printing (${duplex ? 'double' : 'single'}-sided, ${pickedResult.name})`, amount: pickedResult.cost });
-    if (isBook && bestCover) quoteRows.push({ label: `Cover (${covDuplex ? 'double' : 'single'}-sided, ${bestCover.name})`, amount: bestCover.cost });
+    const bw    = isBW(colour) ? ', black & white' : '';
+    const covBw = isBW(covColour) ? ', black & white' : '';
+    quoteRows.push({ label: isBook ? `Inside pages (${normPages} pp, ${duplex ? 'double' : 'single'}-sided${bw}, ${pickedResult.name})` : `Printing (${duplex ? 'double' : 'single'}-sided${bw}, ${pickedResult.name})`, amount: pickedResult.cost });
+    if (isBook && bestCover) quoteRows.push({ label: `Cover (${covDuplex ? 'double' : 'single'}-sided${covBw}, ${bestCover.name})`, amount: bestCover.cost });
     if (lamination !== LAMINATION_NONE) {
       // Booklets: laminate the cover's outside face only; other jobs: every printed side
       const lamSheet = isBook ? bestCover : pickedResult;
@@ -130,6 +134,9 @@ export function computeDigitalQuote(job, rates, pickedSheet = null) {
         label: `${isBook ? 'Cover lamination' : 'Lamination'}: ${lamination} (${lamSheet.sheets} sheets × ${lamSides} side${lamSides > 1 ? 's' : ''}, ${lamSheet.name})`,
         amount: lamAmt,
       });
+    }
+    if (crease && canCrease(jobType) && rates.crease) {
+      quoteRows.push({ label: `Creasing${isBook ? ' (cover)' : ''} (${qty} × ${GHS(rates.crease)})`, amount: qty * rates.crease });
     }
     if (isFold) quoteRows.push({ label: `Folding (${qty} × ${GHS(rates.fold)})`, amount: qty * rates.fold });
     const bindRate = rates.bind?.[bindType] || 0;

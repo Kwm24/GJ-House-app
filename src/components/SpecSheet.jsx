@@ -1,5 +1,5 @@
 import { PARENT_SHEETS, LAM_TYPES, BINDING_TYPES, offsetBookLabel, offsetSheetLabel, isSheetWork, sheetProductLabel } from "../lib/printSpecs.js";
-import { digitalJobSizeLabel } from "../lib/digitalPrintSpecs.js";
+import { digitalJobSizeLabel, colourLabel, isBW } from "../lib/digitalPrintSpecs.js";
 
 function SpecTile({ icon, label, value, sub }) {
   return (
@@ -46,6 +46,7 @@ function DigitalPrintItemCard({ job, variant }) {
     } else {
       if (qJob.stock)    parts.push(qJob.stock);
       parts.push(qJob.duplex ? 'Double-sided' : 'Single-sided');
+      if (isBW(qJob.colour)) parts.push('Black & white');
       if (qJob.pages)    parts.push(`${qJob.pages} pages`);
       if (qJob.bindType) parts.push(qJob.bindType);
     }
@@ -64,7 +65,7 @@ function DigitalPrintItemCard({ job, variant }) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <SpecTile icon="📐" label="Finished size"  value={sizeLabel} />
           <SpecTile icon="📖" label="Pages"          value={qJob.pages ? String(qJob.pages) : "N/A"} />
-          <SpecTile icon="🎨" label="Colours"        value="Full colour" />
+          <SpecTile icon="🎨" label="Colours"        value={colourLabel(qJob.colour)} />
           <SpecTile icon="📚" label="Binding"        value={qJob.bindType || "None"} />
         </div>
       </div>
@@ -102,9 +103,29 @@ function DigitalPrintItemCard({ job, variant }) {
   );
 }
 
-// Shown for general-invoice jobs (no quote type) that have print items on the invoice.
+// Every invoice line that is a print item: catalogue items tagged "print", and
+// every line that came from a Digital or Offset quote (always a print item,
+// even on older invoices saved before quote lines carried printSpecs).
+// Lines without stored specs get a fallback built from their description.
+function printLinesOf(lineItems) {
+  return (lineItems ?? [])
+    .filter((li) => li && (li.printSpecs || li.itemType === "print" || li.quoteType || li.quoteRef))
+    .map((li) => li.printSpecs ? li : { ...li, printSpecs: { description: li.description || "", size: "" } });
+}
+
+// The quote ref an invoice line was built from, if any.
+const lineQuoteRef = (li) => li.quoteRef || li.printSpecs?.quoteRef || null;
+
+// Print items on the invoice other than the given quotes (those render their
+// own full spec above, so listing them again would duplicate them).
+function otherPrintLines(lineItems, quoteRefs) {
+  const shown = new Set(quoteRefs.filter(Boolean));
+  return printLinesOf(lineItems).filter((li) => !shown.has(lineQuoteRef(li)));
+}
+
+// Print items on the invoice that have no full quote spec of their own.
 function PrintItemsCard({ lineItems, variant }) {
-  const printLines = (lineItems ?? []).filter((li) => li.printSpecs);
+  const printLines = printLinesOf(lineItems);
   if (printLines.length === 0) return null;
 
   // Designer view: one SpecTile block per print item showing size + material
@@ -165,22 +186,24 @@ function PrintItemsCard({ lineItems, variant }) {
 // Read-only print-specification — physical specs for production/design staff.
 //
 // Rules:
-//   Digital print job (quote.quoteType === 'digital')
-//     → show DigitalPrintItemCard ONLY (no offset spec tiles)
-//   Offset print job (quote.resultQtys exists)
-//     → show offset spec tiles ONLY (no PrintItemsCard)
+//   Several saved quotes (quote.quoteType === 'multi')
+//     → each quote's full spec, then the invoice's other print items
+//   One Digital quote (quote.quoteType === 'digital')
+//     → DigitalPrintItemCard, then the invoice's other print items
+//   One Offset quote (quote.resultQtys exists)
+//     → offset spec tiles, then the invoice's other print items
 //   General invoice job (no recognised quote type)
-//     → show PrintItemsCard (from invoice line items) + "no spec" notice
+//     → PrintItemsCard (from invoice line items); "no spec" notice only when
+//       the invoice has no print items at all
 //
 // variant="designer" — hides press-room tiles irrelevant to design staff.
 export function SpecSheet({ job, invoiceLineItems, variant }) {
   const quote = job.quote ?? {};
 
   // ── Invoice with several saved quotes as print items ───────────────────────
-  // Show each quote's own full spec, then any other print items on the invoice.
   if (quote.quoteType === 'multi') {
     const quotes     = quote.quotes ?? [];
-    const otherLines = (invoiceLineItems ?? []).filter((li) => !li.quoteRef);
+    const otherLines = otherPrintLines(invoiceLineItems, quotes.map((q) => q.quoteRef));
     return (
       <div className="space-y-6">
         {quotes.map((q, i) => (
@@ -188,7 +211,7 @@ export function SpecSheet({ job, invoiceLineItems, variant }) {
             <p className="text-xs font-semibold uppercase tracking-wide text-[var(--t-muted)]">
               Item {i + 1} of {quotes.length}: {q.name} · {q.quoteType === 'offset' ? 'Offset' : 'Digital'} quote {q.quoteRef}
             </p>
-            <SpecSheet job={{ ...job, quote: q.snapshot ?? {} }} variant={variant} />
+            <QuoteSpec job={{ ...job, quote: q.snapshot ?? {} }} variant={variant} />
           </div>
         ))}
         <PrintItemsCard lineItems={otherLines} variant={variant} />
@@ -196,42 +219,56 @@ export function SpecSheet({ job, invoiceLineItems, variant }) {
     );
   }
 
-  // ── Digital print job ──────────────────────────────────────────────────────
+  // ── One Digital or Offset quote ────────────────────────────────────────────
+  const hasQuoteSpec = quote.quoteType === 'digital' || quote.resultQtys?.[0] != null;
+  if (hasQuoteSpec) {
+    const otherLines = otherPrintLines(invoiceLineItems, [quote.ref]);
+    return (
+      <div className="space-y-6">
+        <QuoteSpec job={job} variant={variant} />
+        <PrintItemsCard lineItems={otherLines} variant={variant} />
+      </div>
+    );
+  }
+
+  // ── General invoice — no recognised quote type ─────────────────────────────
+  if (printLinesOf(invoiceLineItems).length > 0) {
+    return <PrintItemsCard lineItems={invoiceLineItems} variant={variant} />;
+  }
+  return (
+    <div className="rounded-xl bg-[var(--t-surface)] border border-[var(--t-border)] p-5 sm:p-8">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-brand-red">
+        Print specification
+      </h3>
+      <div className="mt-4 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] px-5 py-4 flex items-center gap-4">
+        <div className="text-3xl shrink-0">📋</div>
+        <div>
+          <p className="text-sm font-semibold text-[var(--t-text1)]">No detailed print spec</p>
+          <p className="mt-1 text-xs text-[var(--t-muted)]">
+            This job was created from a general invoice rather than a PrintQuoteGH quote.
+            Contact CS or refer to the original invoice (ref: {job.quote_ref}) for full production details.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Full spec for ONE saved quote: the Digital print card or the Offset tiles.
+// Renders nothing for a snapshot that is neither.
+function QuoteSpec({ job, variant }) {
+  const quote = job.quote ?? {};
+
   if (quote.quoteType === 'digital') {
     return <DigitalPrintItemCard job={job} variant={variant} />;
   }
 
-  // ── Offset print job ───────────────────────────────────────────────────────
   const specJob    = quote.job ?? {};
   const primaryQty = quote.resultQtys?.[0];
   const r          = quote.results?.[primaryQty] ?? {};
-  const hasSpec    = primaryQty != null;
+  if (primaryQty == null) return null;
 
-  if (!hasSpec) {
-    // General invoice — no recognised quote type
-    return (
-      <>
-        <PrintItemsCard lineItems={invoiceLineItems} variant={variant} />
-        <div className="rounded-xl bg-[var(--t-surface)] border border-[var(--t-border)] p-5 sm:p-8">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-brand-red">
-            Print specification
-          </h3>
-          <div className="mt-4 rounded-lg bg-[var(--t-bg)] border border-[var(--t-border)] px-5 py-4 flex items-center gap-4">
-            <div className="text-3xl shrink-0">📋</div>
-            <div>
-              <p className="text-sm font-semibold text-[var(--t-text1)]">No detailed print spec</p>
-              <p className="mt-1 text-xs text-[var(--t-muted)]">
-                This job was created from a general invoice rather than a PrintQuoteGH quote.
-                Contact CS or refer to the original invoice (ref: {job.quote_ref}) for full production details.
-              </p>
-            </div>
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  // Offset print — full spec tiles, no PrintItemsCard
+  // Offset print — full spec tiles
   // Shown in the unit the quote was made in (older quotes: inches)
   const specUnit         = specJob.dimUnit || "in";
   const bookSizeLabel    = offsetBookLabel(specJob, specUnit);

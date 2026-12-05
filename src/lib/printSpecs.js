@@ -58,6 +58,7 @@ export function offsetJobSummary(job = {}, unit = "in", sheetLabel = "") {
       leaves > 1 ? `${leaves} leaves per copy` : null,
       sheetLabel || null,
       job.folded ? "Folded" : null,
+      job.creased ? "Creased" : null,
       lam && lam.value !== "none" ? `${lam.label} lamination` : null,
       bind ? bind.label : null,
     ].filter(Boolean).join(" · ");
@@ -68,7 +69,7 @@ export function offsetJobSummary(job = {}, unit = "in", sheetLabel = "") {
     offsetBookLabel(job, unit),
     sheetLabel || null,
     bind?.label || null,
-    job.hasCover ? `Cover: ${lam && lam.value !== "none" ? lam.label : "No lam."}` : null,
+    job.hasCover ? `Cover: ${lam && lam.value !== "none" ? lam.label : "No lam."}${job.creased ? ", creased" : ""}` : null,
   ].filter(Boolean).join(" · ");
 }
 
@@ -119,6 +120,7 @@ export const DEFAULT_RATES = {
   coverReamSize: 100,
   foldCollateRate: 0.6,
   trimRate: 0.4,
+  creaseRate: 0.3,   // per copy: book covers, brochures
   // Binding rates per copy by type
   bindSaddleStitch: 0.5,
   bindPerfect: 0.9,
@@ -147,6 +149,7 @@ export const RATE_GROUPS = [
       { key: "coverReamSize",  label: "Cover stock: sheets per ream" },
       { key: "foldCollateRate", label: "Fold & collate (per copy)" },
       { key: "trimRate",       label: "Trimming (per copy)" },
+      { key: "creaseRate",     label: "Creasing (per copy): book covers & brochures" },
     ],
   },
   {

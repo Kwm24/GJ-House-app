@@ -1,5 +1,5 @@
-// Deletes all transactional business data (jobs, expenditures, payments,
-// notifications, job_files) for a year-end reset. Staff accounts (profiles)
+// Deletes all transactional business data (jobs, invoices, saved quotes,
+// expenditures, payments, notifications, job_files) for a year-end reset. Staff accounts (profiles)
 // and app settings are deliberately preserved.
 // Runs server-side because direct client deletes fail due to RLS policies
 // not granting admin bulk-delete rights -- the service-role key bypasses RLS.
@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
 
   // Double-check the caller passed the confirmation phrase as a body
   // field (belt-and-braces on top of the frontend text-box check).
-  let body: { confirm?: string };
+  let body: { confirm?: string; password?: string };
   try { body = await req.json(); } catch {
     return json({ error: "Invalid JSON body" }, 400);
   }
@@ -61,18 +61,49 @@ Deno.serve(async (req) => {
     return json({ error: "Missing confirmation phrase" }, 400);
   }
 
+  // The admin must re-enter their password: a stolen or left-open session
+  // alone can't wipe the data.
+  if (!body.password || !user.email) {
+    return json({ error: "Enter your admin password to clear the database" }, 401);
+  }
+  const checkClient = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error: pwErr } = await checkClient.auth.signInWithPassword({
+    email: user.email,
+    password: body.password,
+  });
+  if (pwErr) return json({ error: "Incorrect password. Nothing was deleted." }, 401);
+
+  // Delete every row of each table. Matching on id (never null) catches every
+  // row; the old created_at filter skipped rows with an empty created_at.
   const errors: string[] = [];
+  const deleted: Record<string, number> = {};
   for (const table of TABLES_IN_ORDER) {
-    const { error } = await adminClient
+    const { error, count } = await adminClient
       .from(table)
-      .delete()
-      .gte("created_at", "2000-01-01");
+      .delete({ count: "exact" })
+      .not("id", "is", null);
     if (error) errors.push(`${table}: ${error.message}`);
+    else deleted[table] = count ?? 0;
+  }
+
+  // Check nothing is left, so "cleared" is only reported when it is true
+  const remaining: Record<string, number> = {};
+  for (const table of TABLES_IN_ORDER) {
+    const { count, error } = await adminClient
+      .from(table)
+      .select("id", { count: "exact", head: true });
+    if (error) errors.push(`${table} (check): ${error.message}`);
+    else if (count) remaining[table] = count;
+  }
+  if (Object.keys(remaining).length) {
+    errors.push("Rows still present: " + Object.entries(remaining).map(([t, n]) => `${t} ${n}`).join(", "));
   }
 
   if (errors.length > 0) {
-    return json({ error: "Some tables could not be cleared", details: errors }, 500);
+    return json({ error: "Some tables could not be cleared", details: errors, deleted }, 500);
   }
 
-  return json({ ok: true, cleared: TABLES_IN_ORDER });
+  return json({ ok: true, cleared: TABLES_IN_ORDER, deleted });
 });

@@ -78,6 +78,23 @@ export function jobOutstanding(job) {
 // Lightweight job list for picker dropdowns (e.g. tagging an expenditure
 // or payment to the job it belongs to). Includes deposit_amount and quote
 // so the payments form can suggest the correct deposit figure.
+// Jobs a payment can still be recorded against in Accounts → Payments:
+//   • paid jobs only (unpaid "Quote Sent" placeholders are paid through their
+//     invoice, which creates or reuses the job)
+//   • still open: not collected, completed or cancelled
+//   • money still owed (jobs whose total isn't known are kept)
+// Deleted jobs are gone from the table, so they never appear.
+export async function listPaymentJobs() {
+  const { data, error } = await supabase
+    .from("jobs")
+    .select("id, job_title, quote_ref, client_name, deposit_amount, quote, status, created_at, payments(amount)")
+    .not("status", "in", `(sent,${TERMINAL.join(",")})`)
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []).filter((j) => jobGrandTotal(j) <= 0 || jobOutstanding(j) > 0.005);
+}
+
 export async function listJobsForPicker() {
   const { data, error } = await supabase
     .from("jobs")
@@ -498,11 +515,18 @@ export async function listMyProductionJobs() {
 // Permanently deletes a job row. Admin-only (enforced by RLS).
 // Payments/expenditures survive with job_id set null; job_files cascade-delete.
 export async function deleteJob(jobId) {
-  const { error } = await supabase
+  // .select() returns the deleted rows. When the database refuses the delete
+  // (only admins may delete jobs), it reports no error but deletes nothing:
+  // say so instead of letting the job vanish from the screen but not the system.
+  const { data, error } = await supabase
     .from("jobs")
     .delete()
-    .eq("id", jobId);
+    .eq("id", jobId)
+    .select("id");
   if (error) throw error;
+  if (!data?.length) {
+    throw new Error("The job was not deleted. Only an admin account can delete jobs.");
+  }
 }
 
 // Customer approves the designer's artwork — sets design_approved=true and

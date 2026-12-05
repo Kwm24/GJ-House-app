@@ -11,6 +11,7 @@ import {
   PRINT_ORIENTATIONS,
   suggestBestParentSheet,
   evaluateSheetOption,
+  calcSheetsPerBase,
 } from "../lib/imposition.js";
 import SheetLayoutSVG from "./SheetLayoutSVG.jsx";
 import { DimensionInput } from "./DimensionInput.jsx";
@@ -278,14 +279,6 @@ export default function ImpositionAdvisor({
 }
 
 // How many custom parent sheets can be cut from one base ream sheet.
-function calcSheetsPerBase(base, cW, cH) {
-  if (!base || !(cW > 0) || !(cH > 0)) return 1;
-  const { w: bW, h: bH } = base;
-  return Math.max(1,
-    Math.floor(bW / cW) * Math.floor(bH / cH),
-    Math.floor(bW / cH) * Math.floor(bH / cW),
-  );
-}
 
 const S = {
   lbl: { fontSize: 11, color: "#666", fontWeight: 500 },

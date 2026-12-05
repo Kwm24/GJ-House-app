@@ -34,7 +34,7 @@ export function CostBar({ r, qty }) {
     { label: "Plates",      val: r.plateCost,                              color: "#6366F1" },
     { label: "Paper",       val: r.paperCost,                              color: "#E67E22" },
     { label: "Impressions", val: r.impressionCost,                         color: "#2980B9" },
-    { label: "Post-press",  val: (r.trimCost || 0) + r.foldCost + r.bindingCost + (r.lamCost || 0), color: "#27AE60" },
+    { label: "Post-press",  val: (r.trimCost || 0) + r.foldCost + (r.creaseCost || 0) + r.bindingCost + (r.lamCost || 0), color: "#27AE60" },
     { label: "Cover",       val: r.coverPlateCost + r.coverPaperCost + r.coverLamCost + (r.coverImpressionCost || 0), color: "#8E44AD" },
     { label: "Margin",      val: r.margin,                                 color: "#7F8C8D" },
     { label: "VAT",         val: r.vatAmt,                                 color: "#BDC3C7" },
@@ -79,6 +79,7 @@ function sheetRows(job) {
     rows.push({ key: "lam", cls: "spec-row", get: (r) => r?.lamCost, label: () => <>Lamination <span style={S.pill("#8E44AD")}>{lam.label}</span></> });
   }
   if (job.folded) rows.push({ key: "fold", cls: "spec-row", get: (r) => r?.foldCost, label: () => <>Folding</> });
+  if (job.creased) rows.push({ key: "crease", cls: "spec-row", get: (r) => r?.creaseCost, label: () => <>Creasing</> });
   rows.push({ key: "trim", cls: "spec-row", get: (r) => r?.trimCost, label: () => <>Trimming</> });
   if (bind) rows.push({ key: "bind", cls: "spec-row", get: (r) => r?.bindingCost, label: () => <>Binding <span style={S.pill("#27AE60")}>{bind.label}</span></> });
   return rows;
@@ -112,6 +113,7 @@ function moneyRows(job, rates) {
   }
   rows.push(
     { key: "fold", cls: "spec-row", get: (r) => r?.foldCost, label: () => <>Fold &amp; Collate</> },
+    ...(job.hasCover && job.creased ? [{ key: "crease", cls: "spec-row", get: (r) => r?.creaseCost, label: () => <>Creasing (cover)</> }] : []),
     { key: "trim", cls: "spec-row", get: (r) => r?.trimCost, label: () => <>Trimming</> },
     { key: "bind", cls: "spec-row", get: (r) => r?.bindingCost,
       label: () => <>Binding <span style={S.pill("#27AE60")}>{bind}</span></> },

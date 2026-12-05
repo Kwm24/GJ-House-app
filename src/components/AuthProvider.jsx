@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { supabase } from "../lib/supabase.js";
 import { getProfile, signOut as authSignOut } from "../lib/auth.js";
+import { getIdentity, isEnabled as offlineEnabled, isOnline, isOfflineSession, onOfflineSignIn, rememberIdentity, wasSignedOut } from "../lib/offline/sync.js";
 
 const AuthContext = createContext(null);
 
@@ -9,9 +10,11 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const loadProfile = useCallback(async (userId) => {
+  const loadProfile = useCallback(async (userId, sessionUser) => {
     try {
       const data = await getProfile(userId);
+      // Offline mode: keep who this is, for signing in with no internet
+      if (data && sessionUser) rememberIdentity(sessionUser, data);
       if (data && data.is_active === false) {
         await authSignOut();
         setProfile(null);
@@ -36,7 +39,7 @@ export function AuthProvider({ children }) {
       setUser(sessionUser);
 
       if (sessionUser) {
-        await loadProfile(sessionUser.id);
+        await loadProfile(sessionUser.id, sessionUser);
       }
 
       if (mounted) setLoading(false);
@@ -48,11 +51,15 @@ export function AuthProvider({ children }) {
       async (_event, session) => {
         if (!mounted) return;
 
+        // Offline mode: a token refresh that failed for lack of internet is
+        // not a sign-out; stay signed in as the saved admin.
+        if (!session && offlineEnabled() && (!isOnline() || isOfflineSession()) && !wasSignedOut() && getIdentity()) return;
+
         const sessionUser = session?.user ?? null;
         setUser(sessionUser);
 
         if (sessionUser) {
-          await loadProfile(sessionUser.id);
+          await loadProfile(sessionUser.id, sessionUser);
         } else {
           setProfile(null);
         }
@@ -61,8 +68,18 @@ export function AuthProvider({ children }) {
       }
     );
 
+    // Signed in with no internet (offline mode): no Supabase auth event fires
+    const offOffline = onOfflineSignIn((identity) => {
+      if (!mounted) return;
+      setUser(identity.user);
+      if (identity.profile) setProfile(identity.profile);
+      loadProfile(identity.user.id);
+      setLoading(false);
+    });
+
     return () => {
       mounted = false;
+      offOffline();
       subscription.unsubscribe();
     };
   }, [loadProfile]);

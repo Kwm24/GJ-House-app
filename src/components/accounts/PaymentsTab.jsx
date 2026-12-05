@@ -1,119 +1,24 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../AuthProvider.jsx";
 import { listPayments, createPayment, deletePayment, sumPaymentsForJob, PAYMENT_METHODS, PAYMENT_TYPES } from "../../lib/payments.js";
-import { listJobsForPicker, jobGrandTotal, createJobFromInvoice, jobTotalPaid } from "../../lib/jobs.js";
-import { listInvoices, saveInvoice, genInvoiceRef } from "../../lib/invoices.js";
+import { listPaymentJobs, jobGrandTotal, createJobFromInvoice } from "../../lib/jobs.js";
+import { jobStatusLabel } from "../../lib/jobStatus.js";
+import { listInvoices, saveInvoice, genInvoiceRef, getReceiptForPayment } from "../../lib/invoices.js";
+import { openInvoicePrint } from "../../lib/documentPrint.js";
 import { subscribeToTable } from "../../lib/realtime.js";
-import { getSettings } from "../../lib/settings.js";
 import { formatGHS as GHS } from "../../lib/currency.js";
 import { exportToCsv } from "../../lib/csvExport.js";
 import { CustomerPicker } from "../CustomerPicker.jsx";
 import { Banknote, AlertCircle, CheckCircle2, Download, Plus, Printer, Trash2, ArrowLeft, Search } from "lucide-react";
 import { PeriodPicker, filterByPeriod, defaultPeriod } from "../PeriodPicker.jsx";
 
-// Opens a new browser window with a formatted payment receipt and triggers
-// the browser's print dialog. Works entirely client-side, no server needed.
-function printPaymentReceipt(payment, company) {
-  const receiptRef = `REC-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, "0")}-${payment.id.slice(-6).toUpperCase()}`;
-  const jobInfo = payment.jobs
-    ? `${payment.jobs.job_title || "Untitled job"} (${payment.jobs.quote_ref})`
-    : "Not linked to a job";
-  const invoiceTotal = payment.jobs ? jobGrandTotal(payment.jobs) : 0;
-  const totalPaidSoFar = payment.jobs ? jobTotalPaid(payment.jobs) : Number(payment.amount);
-  const balanceDue = invoiceTotal > 0 ? Math.round((invoiceTotal - totalPaidSoFar) * 100) / 100 : null;
-
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>Payment Receipt ${receiptRef}</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: 'Helvetica Neue', Arial, sans-serif; padding: 48px; color: #1C1C1E; max-width: 640px; margin: 0 auto; }
-    .header { border-bottom: 2px solid #1C1C1E; padding-bottom: 16px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; }
-    .company-name { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
-    .company-sub { font-size: 11px; color: #666; margin-top: 4px; }
-    .receipt-title { text-align: right; }
-    .receipt-title h1 { font-size: 16px; font-weight: 700; color: ${company.accentHex || "#C0392B"}; letter-spacing: 1px; text-transform: uppercase; }
-    .receipt-title p { font-size: 12px; color: #555; margin-top: 4px; }
-    .amount-box { background: #1C1C1E; color: #fff; border-radius: 8px; padding: 20px 24px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: center; }
-    .amount-box .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; opacity: 0.6; }
-    .amount-box .value { font-size: 28px; font-weight: 800; }
-    .details { border: 1px solid #E0D9CF; border-radius: 8px; overflow: hidden; margin-bottom: 24px; }
-    .detail-row { display: flex; border-bottom: 1px solid #E0D9CF; }
-    .detail-row:last-child { border-bottom: none; }
-    .detail-row .key { width: 40%; background: #F5F0E8; padding: 10px 14px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #888; font-weight: 600; }
-    .detail-row .val { padding: 10px 14px; font-size: 13px; font-weight: 500; }
-    .footer { font-size: 10px; color: #AAA; text-align: center; border-top: 1px solid #E0D9CF; padding-top: 16px; }
-    @media print { body { padding: 24px; } }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      <div class="company-name">${company.name}</div>
-      <div class="company-sub">${company.address}</div>
-      <div class="company-sub">${company.phone} · ${company.email}</div>
-    </div>
-    <div class="receipt-title">
-      <h1>Payment Receipt</h1>
-      <p>Ref: <strong>${receiptRef}</strong></p>
-      <p>Date: ${payment.date}</p>
-    </div>
-  </div>
-
-  <div class="amount-box">
-    <div>
-      <div class="label">Amount received</div>
-      <div class="value">${GHS(payment.amount)}</div>
-    </div>
-    <div style="text-align:right">
-      <div class="label">Payment type</div>
-      <div style="font-size:16px;font-weight:700;margin-top:4px;text-transform:capitalize">${payment.type}</div>
-    </div>
-  </div>
-
-  <div class="details">
-    <div class="detail-row"><div class="key">Job</div><div class="val">${jobInfo}</div></div>
-    <div class="detail-row"><div class="key">Client</div><div class="val">${payment.jobs?.client_name || "—"}</div></div>
-    <div class="detail-row"><div class="key">Method</div><div class="val">${payment.method}</div></div>
-    <div class="detail-row"><div class="key">Payment date</div><div class="val">${payment.date}</div></div>
-    <div class="detail-row"><div class="key">Receipt ref</div><div class="val">${receiptRef}</div></div>
-  </div>
-
-  ${balanceDue !== null ? `
-  <div style="border:1.5px solid ${company.accentHex || "#C0392B"};border-radius:8px;overflow:hidden;margin-bottom:24px;">
-    <div style="background:${company.accentHex || "#C0392B"};color:#fff;padding:7px 14px;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;">Balance Summary</div>
-    <div style="padding:12px 14px;font-size:12px;display:flex;flex-direction:column;gap:8px;">
-      <div style="display:flex;justify-content:space-between;">
-        <span style="color:#666;">Invoice Total</span>
-        <span style="font-family:monospace;">${GHS(invoiceTotal)}</span>
-      </div>
-      <div style="display:flex;justify-content:space-between;">
-        <span style="color:#666;">Total Paid</span>
-        <span style="font-family:monospace;">${GHS(totalPaidSoFar)}</span>
-      </div>
-      <div style="display:flex;justify-content:space-between;border-top:1px solid #E0D9CF;padding-top:8px;">
-        <span style="font-weight:700;">Balance Due on Delivery</span>
-        <span style="font-family:monospace;font-weight:800;font-size:15px;color:${balanceDue <= 0 ? "#10B981" : "#1C1C1E"};">
-          ${balanceDue <= 0 ? "PAID IN FULL" : GHS(balanceDue)}
-        </span>
-      </div>
-    </div>
-  </div>` : ""}
-
-  <div class="footer">
-    ${company.vatNo} · This is an official receipt issued by ${company.name}.
-  </div>
-
-  <script>window.onload = () => window.print();</script>
-</body>
-</html>`;
-
-  const win = window.open("", "_blank", "width=700,height=900");
-  if (win) {
-    win.document.write(html);
-    win.document.close();
+// The Receipt button: the same document the customer portal prints.
+async function printPaymentReceipt(payment, setError) {
+  try {
+    const receipt = await getReceiptForPayment(payment);
+    await openInvoicePrint(receipt);
+  } catch (err) {
+    setError(err.message ?? "Could not build the receipt.");
   }
 }
 
@@ -128,7 +33,6 @@ function jobLabel(payment) {
 export function PaymentsTab() {
   const { user } = useAuth();
   const [mode, setMode] = useState("list");
-  const [company, setCompany] = useState({ name: "PrintPress GH", address: "", phone: "", email: "", vatNo: "", accentHex: "#C0392B" });
 
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -178,31 +82,29 @@ export function PaymentsTab() {
     loadPayments();
   }, [loadPayments]);
 
-  useEffect(() => {
-    getSettings().then((data) => {
-      if (data?.company_name) {
-        setCompany({
-          name:          data.company_name      || "",
-          address:       data.company_address   || "",
-          phone:         data.company_phone     || "",
-          email:         data.company_email     || "",
-          vatNo:         data.company_vat_no    || "",
-          accentHex:     data.accent_color      || "#C0392B",
-        });
-      }
-    }).catch(() => {});
-  }, []);
-
   // New payment submissions appear live without a manual refresh.
   useEffect(() => {
     return subscribeToTable("payments", () => loadPayments());
   }, [loadPayments]);
 
+  // Jobs for the manual link: reloaded live while the form is open, so a job
+  // deleted (or added) elsewhere disappears from (or appears in) the list.
+  useEffect(() => {
+    if (mode !== "create") return;
+    const refresh = () => listPaymentJobs().then(setJobOptions).catch(() => {});
+    return subscribeToTable("jobs", refresh);
+  }, [mode]);
+
+  // A linked job that no longer exists can't stay selected
+  useEffect(() => {
+    if (jobId && !jobOptions.some((j) => j.id === jobId)) setJobId("");
+  }, [jobId, jobOptions]);
+
   // Load invoices and jobs when entering the record-payment form
   useEffect(() => {
     if (mode !== "create") return;
     Promise.all([
-      listJobsForPicker(),
+      listPaymentJobs(),
       listInvoices(),
     ]).then(([jobs, invoices]) => {
       setJobOptions(jobs);
@@ -480,10 +382,19 @@ export function PaymentsTab() {
                   <option value="">Not linked to a job</option>
                   {jobOptions.map((j) => (
                     <option key={j.id} value={j.id}>
-                      {j.quote_ref} — {j.job_title || j.client_name || "Untitled"}
+                      {[
+                        j.quote_ref,
+                        j.job_title || "Untitled",
+                        j.client_name || "No client",
+                        jobStatusLabel(j.status),
+                        j.created_at ? `created ${new Date(j.created_at).toLocaleDateString("en-GH", { day: "numeric", month: "short", year: "numeric" })}` : null,
+                      ].filter(Boolean).join(" · ")}
                     </option>
                   ))}
                 </select>
+                <p className="mt-1.5 text-xs text-[var(--t-muted)]">
+                  Open jobs that still owe money. Jobs are created when a payment is recorded against an invoice above.
+                </p>
                 {selectedJob && (
                   <div className="mt-2 rounded-lg border border-[var(--t-border)] bg-[var(--t-bg)] px-3 py-2 text-xs text-[var(--t-text2)] flex flex-wrap gap-x-4 gap-y-1">
                     <span>Grand total: <strong className="text-[var(--t-text1)]">{GHS(jobGrandTotal(selectedJob))}</strong></span>
@@ -689,7 +600,7 @@ export function PaymentsTab() {
                     <td className="py-2.5 pr-4 text-[var(--t-text2)]">{p.method}</td>
                     <td className="py-2.5 pr-4">
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => printPaymentReceipt(p, company)}
+                        <button type="button" onClick={() => printPaymentReceipt(p, setError)}
                           className="inline-flex items-center gap-1 text-xs font-medium text-[#6366F1] hover:underline transition-colors">
                           <Printer size={11} /> Receipt
                         </button>

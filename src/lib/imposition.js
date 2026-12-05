@@ -56,6 +56,16 @@ export const PRINT_ORIENTATIONS = {
 };
 
 // Swaps a sheet's own w/h when sheetOrientation === "landscape".
+// How many custom parent sheets are cut from one ream (base) sheet.
+export function calcSheetsPerBase(base, cW, cH) {
+  if (!base || !(cW > 0) || !(cH > 0)) return 1;
+  const { w: bW, h: bH } = base;
+  return Math.max(1,
+    Math.floor(bW / cW) * Math.floor(bH / cH),
+    Math.floor(bW / cH) * Math.floor(bH / cW),
+  );
+}
+
 export function resolveSheetDims(sheet, sheetOrientation = "portrait") {
   if (!sheet) return null;
   if (sheetOrientation === "landscape") {

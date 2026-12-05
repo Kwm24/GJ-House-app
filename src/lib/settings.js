@@ -88,32 +88,73 @@ export async function uploadCompanyLogo(file) {
   return publicUrl;
 }
 
+// Browser-tab icon. Timestamped name so a replaced icon isn't served stale.
 export async function uploadFavicon(file) {
-  const ext = file.name.split(".").pop() || "png";
-  const path = `favicon.${ext}`;
-  const { error: uploadError } = await supabase.storage
+  const url = await uploadBrandingImage("favicon", file);
+  await updateSettings({ favicon_url: url });
+  applyFavicon(url);
+  cacheBranding({ favicon_url: url });
+  return url;
+}
+
+// Logo on the app's loading screen (migration 045).
+export async function uploadLoadingLogo(file) {
+  const url = await uploadBrandingImage("loading-logo", file);
+  await updateSettings({ loading_logo_url: url });
+  cacheBranding({ loading_logo_url: url });
+  return url;
+}
+
+async function uploadBrandingImage(name, file) {
+  const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+  const path = `branding/${name}-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage
     .from("company-assets")
     .upload(path, file, { upsert: true, cacheControl: "3600" });
-  if (uploadError) throw uploadError;
-
+  if (error) throw error;
   const { data: { publicUrl } } = supabase.storage
     .from("company-assets")
     .getPublicUrl(path);
-
-  await updateSettings({ favicon_url: publicUrl });
   return publicUrl;
 }
 
+const DEFAULT_FAVICON = "/favicon.svg";
+
+// Pass null/"" to go back to the app's built-in icon.
 export function applyFavicon(url) {
-  if (!url) return;
+  const href = url || DEFAULT_FAVICON;
   let link = document.querySelector("link[rel='icon']");
   if (!link) {
     link = document.createElement("link");
     link.rel = "icon";
     document.head.appendChild(link);
   }
-  link.href = url;
+  if (link.getAttribute("href") === href) return;
+  link.removeAttribute("type");   // the uploaded icon may be PNG/ICO, not SVG
+  link.href = href;
 }
+
+// ── Branding cache ───────────────────────────────────────────────────────────
+// Favicon and loading-screen logo, remembered in the browser so they show
+// immediately on the next visit, before settings have loaded.
+const BRANDING_KEY = "pp-branding";
+const BRANDING_FIELDS = ["favicon_url", "loading_logo_url", "company_logo_url"];
+
+export function cachedBranding() {
+  try { return JSON.parse(localStorage.getItem(BRANDING_KEY)) || {}; }
+  catch { return {}; }
+}
+
+// Merge the branding fields of a settings row (or patch) into the cache.
+export function cacheBranding(settings) {
+  if (!settings) return;
+  const next = { ...cachedBranding() };
+  for (const f of BRANDING_FIELDS) if (f in settings) next[f] = settings[f] || "";
+  try { localStorage.setItem(BRANDING_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+}
+
+// Logo for the loading screen: its own setting, else the company logo.
+export const loadingLogoOf = (b) => b?.loading_logo_url || b?.company_logo_url || "";
 
 export async function getSettings() {
   const { data, error } = await supabase
@@ -123,6 +164,7 @@ export async function getSettings() {
     .maybeSingle();
 
   if (error) throw error;
+  cacheBranding(data);
   return data;
 }
 
@@ -156,6 +198,7 @@ export async function updateSettings(patch) {
     .single();
 
   if (error) throw error;
+  cacheBranding(data);
   return data;
 }
 

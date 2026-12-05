@@ -4,9 +4,11 @@
  * and injects it as two CSS custom properties on <html>:
  *   --c-accent  "R G B"   (space-separated, for Tailwind opacity modifiers)
  *   --br        "#RRGGBB" (hex, for inline styles: color: var(--br,#C0392B))
+ * It also sets the browser-tab favicon from settings.favicon_url on every page
+ * (landing, login and lobbies), not only once a lobby header has loaded.
  */
 import { useEffect } from "react";
-import { getSettings } from "../lib/settings.js";
+import { getSettings, applyFavicon } from "../lib/settings.js";
 
 function hexToRgbParts(hex) {
   const h = (hex || "").replace("#", "");
@@ -29,6 +31,7 @@ export function AccentColorInjector() {
     getSettings()
       .then((data) => {
         if (data?.accent_color) applyAccentHex(data.accent_color);
+        applyFavicon(data?.favicon_url);
       })
       .catch(() => {
         // Silently ignore — index.css fallback covers unauthenticated state

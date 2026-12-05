@@ -117,15 +117,17 @@ export function DigitalRatesEditor({ asProduction = false, onSaved }) {
           <thead>
             <tr>
               <th className="text-left py-2 px-2 text-xs font-medium text-gray-500">Sheet</th>
-              <th className="text-right py-2 px-2 text-xs font-medium text-gray-500">Single-sided</th>
-              <th className="text-right py-2 px-2 text-xs font-medium text-gray-500">Double-sided</th>
+              <th className="text-right py-2 px-2 text-xs font-medium text-gray-500">Colour single-sided</th>
+              <th className="text-right py-2 px-2 text-xs font-medium text-gray-500">Colour double-sided</th>
+              <th className="text-right py-2 px-2 text-xs font-medium text-gray-500">B&amp;W single-sided</th>
+              <th className="text-right py-2 px-2 text-xs font-medium text-gray-500">B&amp;W double-sided</th>
             </tr>
           </thead>
           <tbody>
             {DIGITAL_SHEET_NAMES.map((name) => (
               <tr key={name} className="border-t border-gray-200">
                 <td className="py-2 px-2 text-sm font-medium text-brand-dark">{name}</td>
-                {['p1', 'p2'].map((f) => (
+                {['p1', 'p2', 'bw1', 'bw2'].map((f) => (
                   <td key={f} className="py-2 px-2">
                     <input
                       type="number" step="0.01" min="0"
@@ -302,6 +304,7 @@ export function DigitalRatesEditor({ asProduction = false, onSaved }) {
           { key: 'markup',     label: 'Markup (%)' },
           { key: 'setup',      label: 'Setup fee (GH₵)' },
           { key: 'fold',       label: 'Folding per copy (GH₵)' },
+          { key: 'crease',     label: 'Creasing per copy (GH₵), books & brochures' },
           { key: 'bannerFin',  label: 'Banner hem & eyelets (GH₵)' },
           { key: 'stickerCut', label: 'Sticker cutting (GH₵)' },
           { key: 'lfMin',      label: 'Min. banner/sticker charge (GH₵)' },
