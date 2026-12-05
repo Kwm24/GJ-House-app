@@ -1,0 +1,13 @@
+# Jage Press — https://jagepress.com
+User-agent: *
+Allow: /
+# Staff, admin and account areas are private
+Disallow: /admin
+Disallow: /cs
+Disallow: /production
+Disallow: /designer
+Disallow: /accounts
+Disallow: /customer
+Disallow: /app
+
+Sitemap: https://jagepress.com/sitemap.xml

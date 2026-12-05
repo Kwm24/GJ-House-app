@@ -3,6 +3,7 @@ import { ThemeProvider } from "./contexts/ThemeContext.jsx";
 import { AuthProvider } from "./components/AuthProvider.jsx";
 import { ProtectedRoute } from "./components/ProtectedRoute.jsx";
 import { AccentColorInjector } from "./components/AccentColorInjector.jsx";
+import { RouteMeta } from "./components/RouteMeta.jsx";
 import { AuthLayout } from "./layouts/AuthLayout.jsx";
 import { DashboardLayout } from "./layouts/DashboardLayout.jsx";
 import { Login } from "./pages/Login.jsx";
@@ -30,6 +31,7 @@ export function App() {
     <BrowserRouter>
       <AuthProvider>
         <AccentColorInjector />
+        <RouteMeta />
         <Routes>
           <Route path="/"    element={<LandingPage />} />
           <Route path="/app" element={<RootRedirect />} />

@@ -104,7 +104,7 @@ const DEFAULT = {
     headline: "Ready to bring your brand to life?",
     subhead: "Create your account in 2 minutes and get your first quote today.",
   },
-  contact: { address: "Accra, Ghana", phone: "", email: "" },
+  contact: { address: "Accra, Ghana", phone: "055 330 1564", email: "" },
   global_styles: {
     text_color:     "#0A0A0A",
     text_secondary: "#6B6B6B",
