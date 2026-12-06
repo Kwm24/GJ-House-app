@@ -85,9 +85,10 @@ export function buildInvoicePrintHtml(inv, company = {}, payment = {}) {
   const dateStr    = inv.date     ? new Date(inv.date).toLocaleDateString("en-GH",     { day: "numeric", month: "long", year: "numeric" }) : "";
   const dueDateStr = inv.due_date ? new Date(inv.due_date).toLocaleDateString("en-GH", { day: "numeric", month: "long", year: "numeric" }) : "";
 
-  const logoHtml = coLogo
-    ? `<img src="${coLogo}" alt="${coName}" style="max-height:64px;max-width:180px;width:auto;height:auto;object-fit:contain;object-position:left center;display:block;margin:0 0 6px 0;" />`
-    : `<div style="font-size:22px;font-weight:800;letter-spacing:-0.5px;">${coName}</div>`;
+  // Same header as the CS invoice: logo (if any), then the company name
+  const logoHtml = (coLogo
+    ? `<img src="${coLogo}" alt="${coName}" style="max-height:64px;max-width:180px;width:auto;height:auto;object-fit:contain;object-position:left center;display:block;margin:0 0 8px 0;" />`
+    : "") + `<div class="co-name">${coName}</div>`;
 
   const coSubLines = [coAddress, [coPhone, coEmail].filter(Boolean).join("  ·  ")].filter(Boolean);
 
@@ -98,7 +99,8 @@ export function buildInvoicePrintHtml(inv, company = {}, payment = {}) {
   body { font-family:'Segoe UI',Arial,sans-serif; padding:40px; color:#1C1C1E; background:#fff; max-width:800px; margin:0 auto; }
   @media print { body { padding:20px; } @page { margin:15mm 12mm; size:A4; } }
   .hdr { display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:20px; border-bottom:3px solid ${accent}; margin-bottom:28px; }
-  .co-sub { font-size:11px; color:#888; margin-top:5px; line-height:1.6; }
+  .co-name { font-size:20px; font-weight:800; letter-spacing:-0.5px; line-height:1.2; }
+  .co-sub { font-size:11px; color:#666; margin-top:2px; line-height:1.35; }
   .doc-type { font-size:30px; font-weight:800; color:${accent}; text-align:right; text-transform:uppercase; }
   .doc-ref  { font-size:12px; color:#666; text-align:right; margin-top:4px; font-family:monospace; }
   .badge { display:inline-block; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:600; margin-top:6px; background:${inv.status==="paid"?"#D1FAE5":"#E0F2FE"}; color:${inv.status==="paid"?"#065F46":"#0369A1"}; }

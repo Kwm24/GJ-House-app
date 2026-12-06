@@ -1003,7 +1003,7 @@ export function CustomerPage() {
   const [accentHex,      setAccentHex]      = useState("#C0392B");
   const [quoteSummary,   setQuoteSummary]   = useState(null);
 
-  // Larger text in the portal (+20%) for phones: see "cp-large" in index.css
+  // Portal shown about 14% larger for phones: see "cp-large" in index.css
   useEffect(() => {
     document.documentElement.classList.add("cp-large");
     return () => document.documentElement.classList.remove("cp-large");
@@ -1073,7 +1073,7 @@ export function CustomerPage() {
         <div className="mx-auto max-w-3xl px-4 py-4 flex items-center justify-between gap-4">
           <div className="min-w-0 flex items-center">
             {logoUrl ? (
-              <img src={logoUrl} alt={appName} className="h-10 w-auto max-w-[180px] object-contain object-left" />
+              <img src={logoUrl} alt={appName} className="h-9 w-auto max-w-[162px] object-contain object-left" />
             ) : (
               <span className="text-lg font-bold text-brand-red font-display truncate">{appName}</span>
             )}

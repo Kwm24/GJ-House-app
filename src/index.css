@@ -89,17 +89,11 @@
 .scrollbar-none::-webkit-scrollbar { display: none; }
 .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
 
-/* Customer Portal: all text 20% larger for phones (class set by CustomerPage
-   on <html>, so pop-ups opened from the portal are included). */
-html.cp-large body       { font-size: 1.2rem; }
-html.cp-large .text-\[10px\] { font-size: 12px; }
-html.cp-large .text-\[11px\] { font-size: 13.2px; }
-html.cp-large .text-xs   { font-size: 0.9rem; }
-html.cp-large .text-sm   { font-size: 1.05rem; }
-html.cp-large .text-base { font-size: 1.2rem; }
-html.cp-large .text-lg   { font-size: 1.35rem; }
-html.cp-large .text-xl   { font-size: 1.5rem; }
-html.cp-large .text-2xl  { font-size: 1.8rem; }
-html.cp-large .text-3xl  { font-size: 2.25rem; }
-html.cp-large .text-4xl  { font-size: 2.7rem; line-height: 1.1; }
-html.cp-large .text-6xl  { font-size: 4.5rem; }
+/* Customer Portal: everything about 14% larger for phones. Scaling the root
+   size scales text together with its line spacing, padding and gaps (all in
+   rem), so proportions stay the same. Set on <html> by CustomerPage, so
+   pop-ups opened from the portal are included. */
+html.cp-large { font-size: 114%; }
+/* The few fixed pixel sizes don't follow rem: scale them the same way */
+html.cp-large .text-\[10px\] { font-size: 11.4px; }
+html.cp-large .text-\[11px\] { font-size: 12.5px; }
