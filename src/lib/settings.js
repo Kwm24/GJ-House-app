@@ -105,6 +105,16 @@ export async function uploadLoadingLogo(file) {
   return url;
 }
 
+// Website logo: landing page and Customer Portal (migration 046).
+export async function uploadPublicLogo(file) {
+  const url = await uploadBrandingImage("website-logo", file);
+  await updateSettings({ public_logo_url: url });
+  return url;
+}
+
+/** Logo for the public side (landing page, Customer Portal): falls back to the company logo */
+export const publicLogoOf = (s) => s?.public_logo_url || s?.company_logo_url || "";
+
 async function uploadBrandingImage(name, file) {
   const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
   const path = `branding/${name}-${Date.now()}.${ext}`;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { getSettings, updateSettings, uploadCompanyLogo, uploadQuoterThumbnail, uploadFavicon, uploadLoadingLogo, applyFavicon } from "../../lib/settings.js";
+import { getSettings, updateSettings, uploadCompanyLogo, uploadQuoterThumbnail, uploadFavicon, uploadLoadingLogo, uploadPublicLogo, applyFavicon } from "../../lib/settings.js";
 import { DEFAULT_RATES, RATE_GROUPS } from "../../lib/printSpecs.js";
 import { DigitalRatesEditor } from "../DigitalRatesEditor.jsx";
 import { LoginBackgroundSettings } from "./LoginBackgroundSettings.jsx";
@@ -95,6 +95,7 @@ export function SettingsTab() {
   const [brandingMsg, setBrandingMsg] = useState("");
   const [faviconUrl, setFaviconUrl] = useState("");
   const [loadingLogoUrl, setLoadingLogoUrl] = useState("");
+  const [publicLogoUrl, setPublicLogoUrl] = useState("");
 
   const [quoterThumbnails, setQuoterThumbnails] = useState({});
   const [uploadingThumb, setUploadingThumb] = useState({});
@@ -124,6 +125,7 @@ export function SettingsTab() {
         setAccentColor(data.accent_color || "#C0392B");
         setFaviconUrl(data.favicon_url || "");
         setLoadingLogoUrl(data.loading_logo_url || "");
+        setPublicLogoUrl(data.public_logo_url || "");
         setQuoterThumbnails(data.instant_quoter_thumbnails || {});
         setDigitalRates(mergeDigitalRates(data.digital_quote_rates));
       }
@@ -568,6 +570,28 @@ export function SettingsTab() {
         </div>
 
         <div className="mt-8 pt-6 border-t border-gray-200 grid gap-6 sm:grid-cols-2">
+          <BrandImageField
+            label="Website logo (landing page & Customer Portal)"
+            hint="What customers see: the public website header and footer, and the Customer Portal. The company logo above stays on the staff app and documents."
+            url={publicLogoUrl}
+            accept="image/png,image/svg+xml,image/webp,image/jpeg"
+            previewClass="h-14 w-auto max-w-[180px]"
+            fallbackNote={companyLogoUrl ? "Not set: the company logo is used." : "Not set: the company name is shown."}
+            onUpload={async (file) => {
+              try {
+                setPublicLogoUrl(await uploadPublicLogo(file));
+              } catch (err) {
+                if (String(err.message || "").includes("public_logo_url")) {
+                  throw new Error("Run supabase/046_public_logo.sql in the Supabase SQL editor first.");
+                }
+                throw err;
+              }
+            }}
+            onRemove={async () => {
+              await updateSettings({ public_logo_url: null });
+              setPublicLogoUrl("");
+            }}
+          />
           <BrandImageField
             label="Loading screen logo"
             hint="Shown while the app loads. PNG or SVG with a transparent background works best on the dark screen."

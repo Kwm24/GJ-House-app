@@ -86,7 +86,7 @@ export function buildInvoicePrintHtml(inv, company = {}, payment = {}) {
   const dueDateStr = inv.due_date ? new Date(inv.due_date).toLocaleDateString("en-GH", { day: "numeric", month: "long", year: "numeric" }) : "";
 
   const logoHtml = coLogo
-    ? `<img src="${coLogo}" alt="${coName}" style="max-height:64px;max-width:180px;object-fit:contain;display:block;" />`
+    ? `<img src="${coLogo}" alt="${coName}" style="max-height:64px;max-width:180px;width:auto;height:auto;object-fit:contain;object-position:left center;display:block;margin:0 0 6px 0;" />`
     : `<div style="font-size:22px;font-weight:800;letter-spacing:-0.5px;">${coName}</div>`;
 
   const coSubLines = [coAddress, [coPhone, coEmail].filter(Boolean).join("  ·  ")].filter(Boolean);

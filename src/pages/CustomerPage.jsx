@@ -23,7 +23,7 @@ import {
 import { listJobFiles, listCustomerUploadedFiles, getJobFileSignedUrl, uploadCustomerFile, uploadDesignFile, uploadReferenceFile, recordJobFile } from "../lib/jobFiles.js";
 import { listCustomerDocuments, TYPE_COLORS, STATUS_COLORS as INV_STATUS_COLORS } from "../lib/invoices.js";
 import { RatesView } from "../components/RatesView.jsx";
-import { getSettings } from "../lib/settings.js";
+import { getSettings, publicLogoOf } from "../lib/settings.js";
 import { openInvoicePrint, TYPE_LABEL, INV_STATUS_LABEL } from "../lib/documentPrint.js";
 import { signOut } from "../lib/auth.js";
 import { useNavigate } from "react-router-dom";
@@ -998,14 +998,22 @@ export function CustomerPage() {
   const [selectedId,      setSelectedId]      = useState(null);
   const [jobPeriod,       setJobPeriod]       = useState(defaultPeriod());
   const [appName,        setAppName]        = useState("Jage Press");
+  const [logoUrl,        setLogoUrl]        = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [accentHex,      setAccentHex]      = useState("#C0392B");
   const [quoteSummary,   setQuoteSummary]   = useState(null);
+
+  // Larger text in the portal (+20%) for phones: see "cp-large" in index.css
+  useEffect(() => {
+    document.documentElement.classList.add("cp-large");
+    return () => document.documentElement.classList.remove("cp-large");
+  }, []);
 
   useEffect(() => {
     getSettings()
       .then((s) => {
         if (s?.company_name)    setAppName(s.company_name);
+        if (publicLogoOf(s))    setLogoUrl(publicLogoOf(s));
         if (s?.whatsapp_number) setWhatsappNumber(s.whatsapp_number);
         if (s?.accent_color)    setAccentHex(s.accent_color);
       })
@@ -1063,13 +1071,12 @@ export function CustomerPage() {
       {/* Header */}
       <header className="sticky top-0 z-10 backdrop-blur-sm border-b" style={{ background: "var(--t-surface)", borderColor: "var(--t-border)" }}>
         <div className="mx-auto max-w-3xl px-4 py-4 flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-brand-red">
-              {appName}
-            </p>
-            <h1 className="text-sm font-bold text-[var(--t-text1)] mt-0.5 truncate">
-              Welcome back, {firstName} 👋
-            </h1>
+          <div className="min-w-0 flex items-center">
+            {logoUrl ? (
+              <img src={logoUrl} alt={appName} className="h-10 w-auto max-w-[180px] object-contain object-left" />
+            ) : (
+              <span className="text-lg font-bold text-brand-red font-display truncate">{appName}</span>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <NotificationBell onJobClick={(jobId) => { handleSelectJob(jobId); }} />
@@ -1146,7 +1153,7 @@ export function CustomerPage() {
           /* ── Job list ── */
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <h2 className="text-base font-bold text-[var(--t-text1)]">My Jobs</h2>
+              <h1 className="text-base font-bold text-[var(--t-text1)]">Welcome back, {firstName} 👋</h1>
               {!loading && jobs.length > 0 && (
                 <span className="rounded-full bg-indigo-50 dark:bg-indigo-900/20 px-2.5 py-0.5 text-xs font-semibold text-[#6366F1]">
                   {jobs.length} total

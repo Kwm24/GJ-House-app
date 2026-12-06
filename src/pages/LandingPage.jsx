@@ -4,7 +4,7 @@ import {
   Printer, Layers, Tag, Gift, Zap, Shield, DollarSign, MapPin,
   Menu, X, Phone, Mail, BookOpen, ShoppingBag,
 } from "lucide-react";
-import { getSettings } from "../lib/settings.js";
+import { getSettings, publicLogoOf } from "../lib/settings.js";
 import { InstantQuoter, buildInstantQuoteSummary } from "../components/InstantQuoter.jsx";
 import { RatesView } from "../components/RatesView.jsx";
 import { SonarGrid } from "../components/ui/sonar-grid.jsx";
@@ -730,7 +730,7 @@ export function LandingPage() {
     getSettings().then((data) => {
       if (!data) return;
       if (data.company_name)     setAppName(data.company_name);
-      if (data.company_logo_url) setLogoUrl(data.company_logo_url);
+      if (publicLogoOf(data))    setLogoUrl(publicLogoOf(data));
       if (data.whatsapp_number)  setWhatsappNumber(data.whatsapp_number);
       if (data.landing_page)     setContent(merge(DEFAULT, data.landing_page));
     }).catch(() => {});

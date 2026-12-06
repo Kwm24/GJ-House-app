@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Image, Trash2, ExternalLink, Upload, Eye, EyeOff } from "lucide-react";
-import { getSettings, updateSettings, uploadLandingImage, uploadServiceImage, uploadStepImage, uploadFeatureImage, uploadCompanyLogo, uploadFavicon, applyFavicon } from "../../lib/settings.js";
+import { getSettings, updateSettings, uploadLandingImage, uploadServiceImage, uploadStepImage, uploadFeatureImage, uploadPublicLogo, publicLogoOf, uploadFavicon, applyFavicon } from "../../lib/settings.js";
 
 const DEFAULT_LANDING = {
   hero: {
@@ -374,7 +374,7 @@ export function LandingPageTab() {
     setError("");
     try {
       const settings = await getSettings();
-      if (settings?.company_logo_url) setLogoUrl(settings.company_logo_url);
+      if (publicLogoOf(settings)) setLogoUrl(publicLogoOf(settings));
       if (settings?.favicon_url) { setFaviconUrl(settings.favicon_url); applyFavicon(settings.favicon_url); }
       const lp = settings?.landing_page;
       if (lp) {
@@ -440,11 +440,13 @@ export function LandingPageTab() {
     setUploadingLogo(true);
     setIdentityMsg("");
     try {
-      const url = await uploadCompanyLogo(file);
+      const url = await uploadPublicLogo(file);
       setLogoUrl(url);
-      setIdentityMsg("Logo uploaded.");
+      setIdentityMsg("Website logo uploaded (landing page and Customer Portal).");
     } catch (err) {
-      setIdentityMsg(err.message ?? "Logo upload failed.");
+      setIdentityMsg(String(err.message || "").includes("public_logo_url")
+        ? "Run supabase/046_public_logo.sql in the Supabase SQL editor first."
+        : err.message ?? "Logo upload failed.");
     } finally {
       setUploadingLogo(false);
       if (logoFileRef.current) logoFileRef.current.value = "";
@@ -510,12 +512,12 @@ export function LandingPageTab() {
 
       {/* ── Site Identity ── */}
       <SectionCard title="Site Identity">
-        <p className="text-xs text-[var(--t-muted)] mb-5">Logo and favicon shown across the landing page, footer and browser tab.</p>
+        <p className="text-xs text-[var(--t-muted)] mb-5">Website logo (landing page, footer and Customer Portal) and the browser-tab favicon. The staff app's logo is set in Settings → Branding.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
 
           {/* Logo */}
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--t-muted)] mb-3">Site Logo</p>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--t-muted)] mb-3">Website Logo</p>
             {logoUrl ? (
               <img
                 src={logoUrl}
