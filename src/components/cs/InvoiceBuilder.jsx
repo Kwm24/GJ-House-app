@@ -9,6 +9,7 @@
  *  - Accent colour (from admin settings) used in print CSS
  *  - Saved offset/digital print quotes added as print line items (several per invoice)
  */
+import { discountedPrice, normalizeTiers } from "../../lib/items.js";
 import { useState, useMemo, useEffect } from "react";
 import { useAuth } from "../AuthProvider.jsx";
 import {
@@ -31,6 +32,16 @@ import { QuotePicker } from "./QuotePicker.jsx";
 const VAT_RATE = 0.20;
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const newLine  = () => ({ _key: crypto.randomUUID(), itemId: "", name: "", description: "", unit: "ea", qty: 1, unitPrice: 0 });
+
+// Catalogue items with quantity discounts: the unit price follows the quantity
+// (listPrice = price before discount, discountPct = the tier reached).
+function withQtyDiscount(li) {
+  if (!li.qtyTiers?.length || li.listPrice == null) return li;
+  const { unitPrice, pct } = discountedPrice(li.listPrice, li.qtyTiers, li.qty);
+  return { ...li, unitPrice, discountPct: pct };
+}
+const qtyDiscountNote = (li) =>
+  li.discountPct > 0 && li.listPrice != null ? `${li.discountPct}% bulk discount (was GH₵ ${Number(li.listPrice).toFixed(2)} each)` : "";
 const round2   = (n) => Math.round(Number(n) * 100) / 100;
 
 const inp =
@@ -65,6 +76,7 @@ function buildPrintHtml(state, company) {
           <td style="padding:10px 12px;font-size:12px">
             <strong>${li.name}</strong>
             ${li.description ? `<br><span style="color:#888;font-size:11px">${li.description}</span>` : ""}
+            ${qtyDiscountNote(li) ? `<br><span style="color:#0369A1;font-size:10px">${qtyDiscountNote(li)}</span>` : ""}
           </td>
           <td style="padding:10px 12px;font-size:12px;text-align:center">${li.unit}</td>
           <td style="padding:10px 12px;font-size:12px;text-align:center">${li.qty}</td>
@@ -483,7 +495,14 @@ export default function InvoiceBuilder({
 
   // ── Line item helpers
   function updateLine(key, fields) {
-    setLineItems((prev) => prev.map((li) => li._key === key ? { ...li, ...fields } : li));
+    setLineItems((prev) => prev.map((li) => {
+      if (li._key !== key) return li;
+      // Typing a unit price by hand overrides the automatic quantity discount
+      if ("unitPrice" in fields && !("itemId" in fields) && li.qtyTiers) {
+        return { ...li, ...fields, qtyTiers: null, listPrice: null, discountPct: 0 };
+      }
+      return withQtyDiscount({ ...li, ...fields });
+    }));
   }
   function removeLine(key) {
     setLineItems((prev) => prev.filter((li) => li._key !== key));
@@ -511,6 +530,9 @@ export default function InvoiceBuilder({
         description: found.description || "",
         unit:       found.unit,
         unitPrice:  Number(found.unit_price),
+        ...(normalizeTiers(found.qty_discounts).length
+          ? { qtyTiers: normalizeTiers(found.qty_discounts), listPrice: Number(found.unit_price) }
+          : { qtyTiers: null, listPrice: null, discountPct: 0 }),
         category:   found.category  || null,
         itemType:   found.item_type || null,
         printSpecs: found.item_type === "print" ? (found.print_specs || null) : null,
@@ -557,6 +579,7 @@ export default function InvoiceBuilder({
           qty:         Number(li.qty),
           unitPrice:   Number(li.unitPrice),
           total:       round2(Number(li.qty) * Number(li.unitPrice)),
+          ...(li.qtyTiers?.length ? { qtyTiers: li.qtyTiers, listPrice: li.listPrice, discountPct: li.discountPct || 0 } : {}),
           ...(li.category   ? { category:   li.category   } : {}),
           ...printFieldsForSave(li),
           // Reference only — the snapshot itself goes in quote_snapshot below
@@ -884,6 +907,14 @@ export default function InvoiceBuilder({
                         onChange={(e) => updateLine(li._key, { unitPrice: e.target.value })}
                         className="w-full text-right rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:border-brand-red"
                       />
+                      {li.qtyTiers?.length > 0 && (
+                        <p className="mt-1 text-right text-[10px] leading-tight text-sky-700"
+                          title={li.qtyTiers.map((t) => `${t.min_qty}+: ${t.pct}% off`).join(", ")}>
+                          {li.discountPct > 0
+                            ? `${li.discountPct}% bulk discount (was ${GHS(li.listPrice)})`
+                            : `Bulk discount from ${li.qtyTiers[0].min_qty.toLocaleString()}`}
+                        </p>
+                      )}
                     </td>
                     <td className="py-2.5 pr-3 text-right font-medium text-brand-dark whitespace-nowrap text-sm">
                       {GHS(lineTotal)}

@@ -144,7 +144,7 @@ export function NotificationBell({ onJobClick }) {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-40 mt-2 w-80 max-w-[90vw] rounded-xl border border-gray-200 bg-white shadow-lg" style={{ zIndex: 40 }}>
+        <div className="fixed left-1/2 top-16 -translate-x-1/2 w-[calc(100vw-2rem)] max-w-sm sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:translate-x-0 sm:mt-2 sm:w-80 z-40 rounded-xl border border-gray-200 bg-white shadow-lg" style={{ zIndex: 40 }}>
           <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
             <span className="text-sm font-semibold text-brand-dark">Notifications</span>
             {unreadCount > 0 && (

@@ -19,23 +19,27 @@ export function LoadingScreen({ message = "Loading…" }) {
     return () => { alive = false; };
   }, []);
 
+  const showLogo = logoUrl && logoUrl !== failedUrl;
+
+  // Only the logo (pulsing). The message is kept for screen readers.
+  // With no logo set (or it fails to load), a spinner shows instead so the
+  // screen never looks frozen.
   return (
-    <div className="min-h-screen bg-brand-dark flex items-center justify-center p-4">
-      <div className="flex flex-col items-center gap-4">
-        {logoUrl && logoUrl !== failedUrl && (
-          <img
-            src={logoUrl}
-            alt=""
-            onError={() => setFailedUrl(logoUrl)}
-            className="max-h-20 max-w-[220px] object-contain animate-pulse"
-          />
-        )}
+    <div role="status" aria-live="polite" className="min-h-screen bg-brand-dark flex items-center justify-center p-4">
+      {showLogo ? (
+        <img
+          src={logoUrl}
+          alt=""
+          onError={() => setFailedUrl(logoUrl)}
+          className="max-h-16 max-w-[176px] object-contain animate-pulse"
+        />
+      ) : (
         <div
           className="h-8 w-8 rounded-full border-2 border-brand-cream/30 border-t-brand-red animate-spin"
           aria-hidden="true"
         />
-        <p className="text-sm text-brand-cream/70">{message}</p>
-      </div>
+      )}
+      <span className="sr-only">{message}</span>
     </div>
   );
 }

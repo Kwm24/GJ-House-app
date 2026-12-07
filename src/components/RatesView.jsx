@@ -5,7 +5,7 @@
  * page's Rates window; readable without signing in (migration 025).
  */
 import { useEffect, useState } from "react";
-import { listPublicItems } from "../lib/items.js";
+import { listPublicItems, normalizeTiers } from "../lib/items.js";
 
 function fmtGHS(n) {
   return "GH₵ " + Number(n || 0).toLocaleString("en-GH", {
@@ -120,6 +120,15 @@ export function RatesView() {
                     </span>
                     <span className="text-[10px] text-[var(--t-muted)] shrink-0">per {item.unit}</span>
                   </div>
+                  {normalizeTiers(item.qty_discounts).length > 0 && (
+                    <ul className="mt-1.5 space-y-0.5">
+                      {normalizeTiers(item.qty_discounts).map((t) => (
+                        <li key={t.min_qty} className="text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                          {t.min_qty.toLocaleString()}+ {item.unit}: {t.pct}% off
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             ))}

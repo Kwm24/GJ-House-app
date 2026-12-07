@@ -36,6 +36,7 @@ export function buildInvoicePrintHtml(inv, company = {}, payment = {}) {
       <td style="padding:7px 10px;border-bottom:1px solid #E5DFD5;font-size:12px;">
         <strong>${li.name ?? ""}</strong>
         ${li.description ? `<div style="color:#666;font-size:11px;margin-top:2px;">${li.description}</div>` : ""}
+        ${li.discountPct > 0 && li.listPrice != null ? `<div style="color:#0369A1;font-size:10px;margin-top:2px;">${li.discountPct}% bulk discount (was GH₵ ${Number(li.listPrice).toFixed(2)} each)</div>` : ""}
       </td>
       <td style="padding:7px 10px;border-bottom:1px solid #E5DFD5;text-align:center;font-size:12px;font-family:monospace;">${li.qty ?? 1}</td>
       <td style="padding:7px 10px;border-bottom:1px solid #E5DFD5;text-align:right;font-size:12px;font-family:monospace;">${fmtGHS(li.unitPrice)}</td>

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "../AuthProvider.jsx";
 import {
   listItems, createItem, updateItem, deleteItem,
-  ITEM_UNITS, ITEM_CATEGORIES,
+  ITEM_UNITS, ITEM_CATEGORIES, normalizeTiers, discountedPrice, tiersSummary,
 } from "../../lib/items.js";
 import { formatGHS as GHS } from "../../lib/currency.js";
 import { supabase } from "../../lib/supabase.js";
@@ -17,7 +17,57 @@ const BLANK = {
   name: "", description: "", category: "", unit: "ea", unitPrice: "",
   itemType: "standard", printSpecMaterial: "", printSpecSize: "",
   isPublic: false, thumbnailUrl: "",
+  hasDiscounts: false, qtyDiscounts: [], hadDiscounts: false,
 };
+
+const DEFAULT_TIERS = [{ min_qty: 100, pct: 10 }, { min_qty: 500, pct: 15 }];
+
+// Quantity discount tiers: "from N copies, X% off"
+function TiersEditor({ tiers, onChange, unitPrice, unit }) {
+  const set = (i, field, v) => onChange(tiers.map((t, j) => (j === i ? { ...t, [field]: v } : t)));
+  const clean = normalizeTiers(tiers);
+  const price = Number(unitPrice) || 0;
+  const unitLabel = unit && unit !== "ea" ? unit : "pcs";
+  return (
+    <div className="pl-12 space-y-2">
+      {tiers.map((t, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2 text-sm text-[var(--t-text2)]">
+          <span>From</span>
+          <input type="number" min="1" step="1" value={t.min_qty}
+            onChange={(e) => set(i, "min_qty", e.target.value)}
+            className={inp + " !w-24"} aria-label="Minimum quantity" />
+          <span>{unitLabel}:</span>
+          <input type="number" min="0.5" max="100" step="0.5" value={t.pct}
+            onChange={(e) => set(i, "pct", e.target.value)}
+            className={inp + " !w-20"} aria-label="Discount percent" />
+          <span>% off</span>
+          {price > 0 && Number(t.min_qty) > 0 && Number(t.pct) > 0 && (
+            <span className="text-xs text-[var(--t-muted)]">
+              = {GHS(discountedPrice(price, [t], t.min_qty).unitPrice)} each
+            </span>
+          )}
+          <button type="button" onClick={() => onChange(tiers.filter((_, j) => j !== i))}
+            className="ml-auto text-[var(--t-muted)] hover:text-red-500" aria-label="Remove tier">
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+      <button type="button"
+        onClick={() => {
+          const last = clean[clean.length - 1];
+          onChange([...tiers, last ? { min_qty: last.min_qty * 2, pct: last.pct + 5 } : { min_qty: 100, pct: 10 }]);
+        }}
+        className="text-xs font-semibold text-brand-red hover:underline">
+        + Add a tier
+      </button>
+      {clean.length > 0 && (
+        <p className="text-xs text-[var(--t-muted)]">
+          Applied automatically on invoices and quotations: {tiersSummary(clean, unit)}. The highest tier reached applies.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function Toggle({ checked, onChange, label, description }) {
   return (
@@ -251,6 +301,26 @@ function ItemForm({ value, onChange, onSubmit, onCancel, saving, submitLabel }) 
         )}
 
         <Toggle
+          checked={value.hasDiscounts}
+          onChange={(v) => onChange({
+            ...value,
+            hasDiscounts: v,
+            qtyDiscounts: v && !value.qtyDiscounts.length ? DEFAULT_TIERS : value.qtyDiscounts,
+          })}
+          label="Quantity discounts"
+          description="Bulk pricing: e.g. 100 copies or more 10% off, 500 or more 15% off. The unit price drops automatically on invoices and quotations."
+        />
+
+        {value.hasDiscounts && (
+          <TiersEditor
+            tiers={value.qtyDiscounts}
+            onChange={(t) => onChange({ ...value, qtyDiscounts: t })}
+            unitPrice={value.unitPrice}
+            unit={value.unit}
+          />
+        )}
+
+        <Toggle
           checked={value.isPublic}
           onChange={(v) => onChange({ ...value, isPublic: v })}
           label="Show in customer Rates tab"
@@ -323,6 +393,7 @@ export function ItemsTab() {
       const item = await createItem({
         ...addForm,
         createdBy: user?.id,
+        qtyDiscounts: addForm.hasDiscounts ? addForm.qtyDiscounts : [],
         printSpecs: addForm.itemType === "print"
           ? { material: addForm.printSpecMaterial, size: addForm.printSpecSize }
           : null,
@@ -353,6 +424,9 @@ export function ItemsTab() {
       printSpecSize:     item.print_specs?.size     || "",
       isPublic:          item.is_public || false,
       thumbnailUrl:      item.thumbnail_url || "",
+      hasDiscounts:      normalizeTiers(item.qty_discounts).length > 0,
+      qtyDiscounts:      normalizeTiers(item.qty_discounts),
+      hadDiscounts:      normalizeTiers(item.qty_discounts).length > 0,
     });
     setEditError("");
   }
@@ -364,6 +438,7 @@ export function ItemsTab() {
     try {
       const updated = await updateItem(editId, {
         ...editForm,
+        qtyDiscounts: editForm.hasDiscounts ? editForm.qtyDiscounts : [],
         printSpecs: editForm.itemType === "print"
           ? { material: editForm.printSpecMaterial, size: editForm.printSpecSize }
           : null,
@@ -565,12 +640,23 @@ export function ItemsTab() {
                             <td className="py-2.5 pr-4 text-center text-[var(--t-text2)]">{item.unit}</td>
                             <td className="py-2.5 pr-4 text-right font-medium text-[var(--t-text1)] whitespace-nowrap">
                               {GHS(item.unit_price)}
+                              {normalizeTiers(item.qty_discounts).length > 0 && (
+                                <p className="text-[10px] font-normal text-sky-700 dark:text-sky-300 mt-0.5">
+                                  {tiersSummary(item.qty_discounts)}
+                                </p>
+                              )}
                             </td>
                             <td className="py-2.5 pr-4">
                               <div className="flex flex-wrap gap-1">
                                 {item.item_type === "print" && (
                                   <span className="rounded-full bg-amber-100 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 text-[10px] font-semibold px-2 py-0.5">
                                     🖨️ Print
+                                  </span>
+                                )}
+                                {normalizeTiers(item.qty_discounts).length > 0 && (
+                                  <span title={tiersSummary(item.qty_discounts, item.unit)}
+                                    className="rounded-full bg-sky-100 dark:bg-sky-900/20 text-sky-800 dark:text-sky-300 text-[10px] font-semibold px-2 py-0.5">
+                                    % Qty discounts
                                   </span>
                                 )}
                                 {item.is_public && (

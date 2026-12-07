@@ -1073,7 +1073,7 @@ export function CustomerPage() {
         <div className="mx-auto max-w-3xl px-4 py-4 flex items-center justify-between gap-4">
           <div className="min-w-0 flex items-center">
             {logoUrl ? (
-              <img src={logoUrl} alt={appName} className="h-9 w-auto max-w-[162px] object-contain object-left" />
+              <img src={logoUrl} alt={appName} className="h-[2.025rem] w-auto max-w-[146px] object-contain object-left" />
             ) : (
               <span className="text-lg font-bold text-brand-red font-display truncate">{appName}</span>
             )}
