@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
     <!-- Search results -->
-    <title>Jage Press — Printing in Accra | Get an Instant Quote Online</title>
-    <meta name="description" content="Offset and digital printing in Accra, Ghana: flyers, brochures, books, business cards, labels and branded merch. Instant online quotes, MoMo payment." />
+    <title>Jage Press — Digital &amp; Offset Printing in Accra | Instant Print Quote</title>
+    <meta name="description" content="Digital printing, offset printing and souvenir printing in Accra, Ghana. Get a quick print quote online in seconds, pay by MoMo, delivery across Ghana." />
     <link rel="canonical" href="https://jagepress.com/" />
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#1C1C1E" />
@@ -20,14 +20,14 @@
     <meta property="og:site_name" content="Jage Press" />
     <meta property="og:locale" content="en_GH" />
     <meta property="og:url" content="https://jagepress.com/" />
-    <meta property="og:title" content="Jage Press — Printing in Accra, Ghana" />
-    <meta property="og:description" content="Instant print quotes online, MoMo payment, delivery across Ghana. Flyers, brochures, books, business cards, labels and branded merch." />
+    <meta property="og:title" content="Jage Press — Digital, Offset &amp; Souvenir Printing in Accra" />
+    <meta property="og:description" content="Quick print quotes online, MoMo payment, delivery across Ghana. Flyers, brochures, books, business cards, labels, T-shirts, mugs and souvenirs." />
     <meta property="og:image" content="https://jagepress.com/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Jage Press — Printing in Accra, Ghana. Instant quote online." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Jage Press — Printing in Accra, Ghana" />
+    <meta name="twitter:title" content="Jage Press — Digital, Offset &amp; Souvenir Printing in Accra" />
     <meta name="twitter:description" content="Instant print quotes online, MoMo payment, delivery across Ghana." />
     <meta name="twitter:image" content="https://jagepress.com/og-image.png" />
 
@@ -63,9 +63,12 @@
           { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Offset printing", "description": "High-volume, cost-effective printing with consistent colour: books, magazines, brochures, flyers." } },
           { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Digital printing", "description": "Fast colour and black-and-white prints: flyers, brochures, business cards, booklets." } },
           { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Labels and stickers", "description": "Custom labels and stickers for products, packaging and branding." } },
-          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Branded merchandise", "description": "T-shirts, bags, mugs and souvenirs with your logo." } }
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Souvenir printing", "description": "Branded T-shirts, bags, mugs and souvenirs with your logo for events, weddings, funerals, churches and schools." } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Business card printing", "description": "Business cards printed digitally, fast." } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Instant print quote", "description": "Get a printing price online in seconds and order with Mobile Money." } }
         ]
-      }
+      },
+      "keywords": "digital printing Accra, offset printing Ghana, souvenir printing, branded merchandise, labels and stickers, business cards, flyers, brochures, quick print quote, printing press Accra"
     }
     </script>
 
@@ -83,23 +86,61 @@
       #seo h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
       #seo ul, #seo ol { padding-left: 1.2rem; }
       #seo a { color: #C0392B; }
+
+      /* Loading screen shown while the app downloads. It covers the text
+         above (which stays in the page for search engines) and is removed
+         when the app starts, since React replaces everything in #root. */
+      #boot { position: fixed; inset: 0; z-index: 50; background: #1C1C1E;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; }
+      #boot img { max-height: 80px; max-width: 220px; object-fit: contain; animation: boot-pulse 2s cubic-bezier(.4,0,.6,1) infinite; }
+      #boot .spin { width: 32px; height: 32px; border-radius: 50%; border: 2px solid rgba(245,240,232,.3);
+        border-top-color: #C0392B; animation: boot-spin 1s linear infinite; }
+      #boot p { margin: 0; font: 14px "DM Sans", system-ui, sans-serif; color: rgba(245,240,232,.7); }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @keyframes boot-pulse { 50% { opacity: .5; } }
     </style>
+    <noscript><style>#boot { display: none; }</style></noscript>
   </head>
   <body>
     <div id="root">
+      <div id="boot" role="status" aria-label="Loading">
+        <img id="boot-logo" alt="" hidden />
+        <div class="spin" aria-hidden="true"></div>
+        <p>Loading…</p>
+      </div>
+      <script>
+        // Show the logo saved from the last visit (same as the app's loading screen),
+        // and never leave the screen covering the page if the app fails to start.
+        (function () {
+          try {
+            var b = JSON.parse(localStorage.getItem("pp-branding")) || {};
+            var url = b.loading_logo_url || b.company_logo_url;
+            var img = document.getElementById("boot-logo");
+            if (url) { img.onload = function () { img.hidden = false; }; img.src = url; }
+          } catch (e) {}
+          setTimeout(function () { var el = document.getElementById("boot"); if (el) el.remove(); }, 20000);
+        })();
+      </script>
       <main id="seo">
-        <h1>Jage Press — printing in Accra, Ghana</h1>
-        <p>Premium offset and digital printing for Ghanaian businesses, churches, schools and events.
-          Get an instant price online, pay by Mobile Money, and track your job from design to delivery.</p>
-        <p><a href="/">Get an instant quote</a> · <a href="/signup">Create a customer account</a> · <a href="/login">Sign in</a></p>
+        <h1>Jage Press — digital, offset and souvenir printing in Accra, Ghana</h1>
+        <p>Premium digital printing and offset printing for Ghanaian businesses, churches, schools and events.
+          Get a quick print quote online in seconds, pay by Mobile Money, and track your job from design to delivery.</p>
+        <p><a href="/">Get an instant print quote</a> · <a href="/signup">Create a customer account</a> · <a href="/login">Sign in</a></p>
 
-        <h2>What we print</h2>
-        <ul>
-          <li><strong>Offset printing</strong> — books, magazines, brochures and flyers in volume, with consistent colour.</li>
-          <li><strong>Digital printing</strong> — colour or black-and-white flyers, brochures, booklets and business cards, fast.</li>
-          <li><strong>Labels &amp; stickers</strong> — for products, packaging and branding.</li>
-          <li><strong>Branded merchandise</strong> — T-shirts, bags, mugs and souvenirs with your logo.</li>
-        </ul>
+        <h2>Digital printing in Accra</h2>
+        <p>Fast colour and black-and-white digital printing for flyers, brochures, booklets, business cards and short runs.</p>
+
+        <h2>Offset printing in Ghana</h2>
+        <p>Cost-effective offset printing for books, magazines, brochures, flyers and other high-volume jobs, with consistent colour across every copy.</p>
+
+        <h2>Souvenir and branded merchandise printing</h2>
+        <p>Custom T-shirts, bags, mugs and souvenirs with your logo for events, weddings, funerals, churches, schools and company branding.</p>
+
+        <h2>Labels and sticker printing</h2>
+        <p>Product labels and stickers for packaging and branding, printed to your size and quantity.</p>
+
+        <h2>Quick print quote online</h2>
+        <p>See the price of your printing job instantly online. No waiting for a call back: choose your job, see the cost, and order.</p>
 
         <h2>How it works</h2>
         <ol>

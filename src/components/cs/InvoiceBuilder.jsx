@@ -63,7 +63,7 @@ function buildPrintHtml(state, company) {
     Number(n || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const logoHtml = company.logoUrl
-    ? `<img src="${company.logoUrl}" alt="${company.name}" style="max-height:64px;max-width:180px;width:auto;height:auto;object-fit:contain;object-position:left center;display:block;margin:0 0 8px 0">`
+    ? `<img src="${company.logoUrl}" alt="${company.name}" style="max-height:51px;max-width:144px;width:auto;height:auto;object-fit:contain;object-position:left center;display:block;margin:0 0 8px 0">`
     : "";
 
   const validLines = state.lineItems.filter((li) => li.name);

@@ -88,7 +88,7 @@ export function buildInvoicePrintHtml(inv, company = {}, payment = {}) {
 
   // Same header as the CS invoice: logo (if any), then the company name
   const logoHtml = (coLogo
-    ? `<img src="${coLogo}" alt="${coName}" style="max-height:64px;max-width:180px;width:auto;height:auto;object-fit:contain;object-position:left center;display:block;margin:0 0 8px 0;" />`
+    ? `<img src="${coLogo}" alt="${coName}" style="max-height:51px;max-width:144px;width:auto;height:auto;object-fit:contain;object-position:left center;display:block;margin:0 0 8px 0;" />`
     : "") + `<div class="co-name">${coName}</div>`;
 
   const coSubLines = [coAddress, [coPhone, coEmail].filter(Boolean).join("  ·  ")].filter(Boolean);

@@ -595,6 +595,57 @@ function QuoteModal({ open, onClose, accent, whatsappNumber }) {
   );
 }
 
+// ── Printing in Accra (search-friendly service descriptions) ─────────────────
+// Written in the words people search for. No Reveal animation here, so the
+// text is visible to search engines without scrolling.
+const LOCAL_SERVICES = [
+  { title: "Digital printing in Accra",
+    text: "Fast colour and black-and-white digital printing for flyers, brochures, booklets, business cards and short runs, often ready the same week." },
+  { title: "Offset printing in Ghana",
+    text: "Cost-effective offset printing for books, magazines, brochures, flyers and other high-volume jobs, with consistent colour across every copy." },
+  { title: "Souvenir & branded merchandise printing",
+    text: "Custom T-shirts, bags, mugs and souvenirs with your logo for events, weddings, funerals, churches, schools and company branding." },
+  { title: "Labels & sticker printing",
+    text: "Product labels and stickers for packaging and branding, printed to your size and quantity." },
+  { title: "Quick print quote online",
+    text: "Get an instant printing price online in seconds. No waiting for a call back: pick your job, see the cost, and order." },
+  { title: "Pay by MoMo, delivery across Ghana",
+    text: "Approve your quote, pay a deposit by Mobile Money, review your design before it prints, then collect or have it delivered anywhere in Ghana." },
+];
+
+function LocalServices({ styles, onGetQuote }) {
+  return (
+    <SectionWrapper sectionKey="local_services" styles={styles} id="printing-in-accra">
+      <div className="px-6 py-16">
+        <div className="mx-auto max-w-[1280px]">
+          <div className="mb-10 text-center">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em]" style={{ color: "var(--lp-text1)" }}>
+              Printing services in Accra, Ghana
+            </h2>
+            <p className="mt-4 max-w-xl mx-auto" style={{ color: "var(--lp-text2)" }}>
+              Digital, offset and souvenir printing for businesses, churches, schools and events, with a quick print quote online.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
+            {LOCAL_SERVICES.map((s) => (
+              <div key={s.title}>
+                <h3 className="font-semibold mb-1.5" style={{ color: "var(--lp-text1)" }}>{s.title}</h3>
+                <p className="text-sm leading-relaxed" style={{ color: "var(--lp-text2)" }}>{s.text}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-10 text-center">
+            <button type="button" onClick={onGetQuote}
+              className="lp-btn inline-flex items-center gap-2 px-7 py-3.5 rounded-[6px] text-sm font-semibold text-white transition-all">
+              Get an instant print quote
+            </button>
+          </div>
+        </div>
+      </div>
+    </SectionWrapper>
+  );
+}
+
 // ── CTA banner ────────────────────────────────────────────────────────────────
 function CTABanner({ cta, styles }) {
   return (
@@ -770,6 +821,7 @@ export function LandingPage() {
       <Services   services={content.services} styles={content.section_styles} />
       <WhyUs      features={content.features} styles={content.section_styles} />
       <HowItWorks steps={content.steps}       styles={content.section_styles} />
+      <LocalServices styles={content.section_styles} onGetQuote={() => setQuoteModalOpen(true)} />
       <CTABanner  cta={content.cta}           styles={content.section_styles} />
       <RatesModal open={ratesModalOpen} onClose={closeRates} onGetQuote={() => setQuoteModalOpen(true)} />
       <QuoteModal open={quoteModalOpen} onClose={() => setQuoteModalOpen(false)} accent={accent} whatsappNumber={whatsappNumber} />

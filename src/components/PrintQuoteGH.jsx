@@ -1017,7 +1017,7 @@ export default function PrintQuoteGH({ embedded = false, csMode = false, initial
                 <div>
                   {companyLogo && (
                     <img src={companyLogo} alt={company.name}
-                      style={{ maxHeight: 56, maxWidth: 180, width: "auto", height: "auto", objectFit: "contain", objectPosition: "left center", display: "block", margin: "0 0 6px 0" }} />
+                      style={{ maxHeight: 45, maxWidth: 144, width: "auto", height: "auto", objectFit: "contain", objectPosition: "left center", display: "block", margin: "0 0 6px 0" }} />
                   )}
                   <div style={{ fontSize: 20, fontWeight: 800, color: "#1C1C1E", letterSpacing: -0.5 }}>{company.name}</div>
                   <div style={{ fontSize: 11, color: "#666", marginTop: 2 }}>{company.address}</div>

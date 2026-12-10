@@ -4,7 +4,7 @@ import { useLocation } from "react-router-dom";
 // Browser-tab title and search-engine rules for each page.
 // The home page keeps the title and description written in index.html.
 const SITE = "Jage Press";
-const HOME_TITLE = "Jage Press — Printing in Accra | Get an Instant Quote Online";
+const HOME_TITLE = "Jage Press — Digital & Offset Printing in Accra | Instant Print Quote";
 
 const PAGES = [
   // [path prefix, title, index?]
